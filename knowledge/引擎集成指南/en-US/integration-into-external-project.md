@@ -592,11 +592,12 @@ Facade API (all return the discriminated `AIResult`; expected states are not thr
 ```ts
 editor.previewAITextAction('polish')               // read-only: the source/region that will be sent
 await editor.runAITextAction('rewrite')            // non-streaming suggestion
+await editor.runAITextAction('custom', { instruction: 'Rewrite in a more formal clinical-note tone.' })
 await editor.streamAITextAction('continue', (delta, acc) => { /* preview */ })
 editor.applyAITextSuggestion(suggestion)           // one macro = one undo unit
 editor.cancelAI()                                  // idempotent; timeouts settle too
 await editor.extractAIFields({ overwriteFilled: false })
-editor.applyAIFieldExtraction(extraction, ['key1', 'key2'])
+editor.applyAIFieldExtraction(extraction, ['key1', 'key2'], { key1: 'corrected value' })
 await editor.reviewAIQuality()                     // read-only suggestions
 editor.getAIProviderInfo()                         // metadata only; never the provider or its key
 ```
@@ -606,6 +607,14 @@ Boundaries the host must know:
 - **Suggestions never auto-apply.** Before applying text, the engine re-checks the
   document id, the range text, the container and non-text inline nodes; if the document
   changed it returns `stale_range`. A suggestion may be applied only once.
+- **Custom instructions** (`custom`) are user input, not document data. They must be
+  non-empty and at most 2000 characters; otherwise the engine returns
+  `invalid_instruction` before any network request. Document text still travels inside
+  the JSON data envelope, and the instruction cannot bypass the selection scope,
+  preview or one-undo rules.
+- **Extraction proposals may be corrected by the user.** Apply re-runs
+  `normalizeValue + validateControlValue` on the edited value; invalid edits go to
+  `rejected` instead of being coerced or silently dropped.
 - **Masked fields are not sent by default** (`ElementMeta.privacy.enabled`), and the
   field schema carries no current values. Read-only / `editable:false` /
   formula-derived / duplicate-key controls are excluded from extraction and reported in

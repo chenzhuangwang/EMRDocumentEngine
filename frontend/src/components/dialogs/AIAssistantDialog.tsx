@@ -20,13 +20,14 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import {
   X, Sparkles, Wand2, PenLine, Expand, Shrink, ArrowRight, AlignLeft,
-  ListChecks, ShieldCheck, Loader2, Copy, AlertTriangle,
+  ListChecks, ShieldCheck, Loader2, Copy, AlertTriangle, Pencil,
 } from 'lucide-react'
 import type {
   AIAction,
   AIErrorReason,
   AIExcludedField,
   AIFieldExtraction,
+  AIFieldOverrides,
   AIFieldProposal,
   AIProviderInfo,
   AIQualityIssue,
@@ -35,6 +36,7 @@ import type {
   AITextAction,
   AITextPreview,
   AITextRegion,
+  AITextRunOptions,
   AITextSuggestion,
   LocaleMessages,
 } from '@emrde/document-engine'
@@ -42,6 +44,7 @@ import { useEditor, useEditorReady, useEditorStoreSnapshot } from '@/components/
 import { useTranslation } from '@/i18n/useTranslation'
 import { hasAIConsent, grantAIConsent } from '@/platform/ai/consent'
 import { readAIKey, storeAIKey, clearAIKey } from '@/platform/ai/sessionKey'
+import { readAIProviderConfig } from '@/platform/ai'
 
 interface AIAssistantDialogProps {
   open: boolean
@@ -49,10 +52,12 @@ interface AIAssistantDialogProps {
   initialAction: AIAction
   /** 文本建议已应用 (页面可刷新自身投影) */
   onApplied?: () => void
+  /** 定位审阅引文: 由页面复用 revealLocation (含滚动与聚焦) */
+  onLocate?: (paragraphPath: string[], offset: number) => void
 }
 
 const TEXT_ACTIONS: readonly AITextAction[] = [
-  'polish', 'rewrite', 'expand', 'shorten', 'continue', 'summarize',
+  'polish', 'rewrite', 'expand', 'shorten', 'continue', 'summarize', 'custom',
 ]
 
 interface ActionMeta {
@@ -68,6 +73,7 @@ const ACTIONS: readonly ActionMeta[] = [
   { action: 'shorten', labelKey: 'ai.action.shorten', icon: <Shrink size={14} /> },
   { action: 'continue', labelKey: 'ai.action.continue', icon: <ArrowRight size={14} /> },
   { action: 'summarize', labelKey: 'ai.action.summarize', icon: <AlignLeft size={14} /> },
+  { action: 'custom', labelKey: 'ai.action.custom', icon: <Pencil size={14} /> },
   { action: 'extract', labelKey: 'ai.action.extract', icon: <ListChecks size={14} /> },
   { action: 'review', labelKey: 'ai.action.review', icon: <ShieldCheck size={14} /> },
 ]
@@ -87,6 +93,7 @@ const ERROR_KEYS: Record<AIErrorReason, keyof LocaleMessages> = {
   no_fields: 'ai.error.no_fields',
   request_failed: 'ai.error.request_failed',
   invalid_response: 'ai.error.invalid_response',
+  invalid_instruction: 'ai.error.invalid_instruction',
   response_too_large: 'ai.error.response_too_large',
   aborted: 'ai.error.aborted',
   timeout: 'ai.error.timeout',
@@ -162,6 +169,31 @@ function displayValue(value: unknown): string {
   return String(value)
 }
 
+/** 轻量前后缀 diff: 足够看清"改了哪一段", 不引入第三方 diff 依赖。 */
+function commonDiff(before: string, after: string): {
+  prefix: string
+  removed: string
+  added: string
+  suffix: string
+} {
+  const max = Math.min(before.length, after.length)
+  let prefix = 0
+  while (prefix < max && before[prefix] === after[prefix]) prefix++
+  let suffix = 0
+  while (
+    suffix < max - prefix
+    && before[before.length - 1 - suffix] === after[after.length - 1 - suffix]
+  ) suffix++
+  return {
+    prefix: before.slice(0, prefix),
+    removed: before.slice(prefix, before.length - suffix),
+    added: after.slice(prefix, after.length - suffix),
+    suffix: before.slice(before.length - suffix),
+  }
+}
+
+type ReviewFilter = 'all' | AIQualityIssue['severity']
+
 function errorText(
   t: (key: keyof LocaleMessages, params?: Record<string, string | number>) => string,
   error: { reason: AIErrorReason; detail?: string },
@@ -177,7 +209,7 @@ function errorText(
   return base
 }
 
-export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: AIAssistantDialogProps) {
+export function AIAssistantDialog({ open, onClose, initialAction, onApplied, onLocate }: AIAssistantDialogProps) {
   const { t } = useTranslation()
   const editor = useEditor()
   const ready = useEditorReady()
@@ -193,6 +225,11 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
   const [extraction, setExtraction] = useState<AIFieldExtraction | null>(null)
   const [review, setReview] = useState<AIQualityReview | null>(null)
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set())
+  /** 抽取预览里用户改写后的建议值 (key -> 原始输入) */
+  const [proposalOverrides, setProposalOverrides] = useState<Record<string, string>>({})
+  /** 审阅问题按严重度筛选 */
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>('all')
+  const [customInstruction, setCustomInstruction] = useState('')
   const [onlyEmpty, setOnlyEmpty] = useState(true)
   const [includeMasked, setIncludeMasked] = useState(false)
   const [preview, setPreview] = useState<AIResult<AITextPreview> | null>(null)
@@ -201,6 +238,13 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
   const [copied, setCopied] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [apiKeyDraft, setApiKeyDraft] = useState('')
+
+  // 引擎超时略小于 Provider 超时, 让超时以引擎的 `timeout` 结算;
+  // Provider 自己的计时器仍是不接引擎信号时的兜底。
+  const engineTimeoutMs = useMemo(() => {
+    const config = readAIProviderConfig()
+    return config ? Math.max(1000, config.timeoutMs - 1000) : undefined
+  }, [])
 
   // 每次渲染现读: Provider 变化/端点变化后对话框能立即反映; 不缓存 Provider 对象
   const providerInfo: AIProviderInfo | null = editor?.getAIProviderInfo() ?? null
@@ -212,9 +256,20 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
     setExtraction(null)
     setReview(null)
     setSelectedKeys(new Set())
+    setProposalOverrides({})
+    setReviewFilter('all')
     setError(null)
     setNotice(null)
     setCopied(false)
+  }, [])
+
+  /** 抽取选项变化后旧结果不再对应当前请求; 清掉预览, 避免拿旧提案去应用。 */
+  const invalidateExtraction = useCallback(() => {
+    setExtraction(null)
+    setProposalOverrides({})
+    setSelectedKeys(new Set())
+    setNotice(null)
+    setError(null)
   }, [])
 
   // 打开 / 切换动作时重置; 关闭时取消在途请求
@@ -226,6 +281,7 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
     }
     setAction(initialAction)
     setApiKeyDraft(readAIKey())
+    setCustomInstruction('')
     resetOutputs()
   }, [open, initialAction, editor, resetOutputs])
 
@@ -250,8 +306,12 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
 
   const sourceLabel = useMemo(() => {
     if (action === 'extract' || action === 'review') return t('ai.source.document')
-    if (preview?.ok) return preview.value.insertOnly ? t('ai.source.cursor') : t('ai.source.selection')
-    return selectionActive ? t('ai.source.selection') : t('ai.source.cursor')
+    if (preview?.ok) {
+      return preview.value.insertOnly
+        ? t('ai.source.cursor')
+        : selectionActive ? t('ai.source.selection') : t('ai.source.paragraph')
+    }
+    return selectionActive ? t('ai.source.selection') : t('ai.source.paragraph')
   }, [action, preview, selectionActive, t])
 
   const sourceRegion = preview?.ok ? t(REGION_KEYS[preview.value.region]) : t('ai.region.body')
@@ -279,13 +339,20 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
       setError({ reason: current.reason ?? 'provider_unavailable' })
       return
     }
+    if (action === 'custom' && customInstruction.trim().length === 0) {
+      setError({ reason: 'invalid_instruction' })
+      return
+    }
     resetOutputs()
     setPhase('running')
 
     if (isTextAction(action)) {
+      const opts: AITextRunOptions = {}
+      if (action === 'custom') opts.instruction = customInstruction.trim()
+      if (engineTimeoutMs !== undefined) opts.timeoutMs = engineTimeoutMs
       const result = await editor.streamAITextAction(action, (_delta, accumulated) => {
         setOutput(accumulated)
-      })
+      }, Object.keys(opts).length > 0 ? opts : undefined)
       setPhase('idle')
       if (!result.ok) { setError(result); return }
       setSuggestion(result.value)
@@ -297,6 +364,7 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
       const result = await editor.extractAIFields({
         overwriteFilled: !onlyEmpty,
         includeMasked,
+        ...(engineTimeoutMs !== undefined ? { timeoutMs: engineTimeoutMs } : {}),
       })
       setPhase('idle')
       if (!result.ok) { setError(result); return }
@@ -307,10 +375,13 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
       return
     }
 
-    const result = await editor.reviewAIQuality()
+    const result = await editor.reviewAIQuality(
+      engineTimeoutMs !== undefined ? { timeoutMs: engineTimeoutMs } : undefined,
+    )
     setPhase('idle')
     if (!result.ok) { setError(result); return }
     setReview(result.value)
+    setReviewFilter('all')
   }
 
   const stop = () => {
@@ -328,7 +399,16 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
 
   const applyFields = () => {
     if (!editor || !extraction) return
-    const result = editor.applyAIFieldExtraction(extraction, [...selectedKeys])
+    const overrides: AIFieldOverrides = {}
+    for (const p of extraction.proposals) {
+      if (p.status !== 'ready' || !selectedKeys.has(p.key)) continue
+      const edited = proposalOverrides[p.key]
+      if (edited === undefined) continue
+      overrides[p.key] = Array.isArray(p.proposed)
+        ? edited.split(/[、,，]/).map((s) => s.trim()).filter(Boolean)
+        : edited
+    }
+    const result = editor.applyAIFieldExtraction(extraction, [...selectedKeys], overrides)
     if (!result.ok) { setError(result); return }
     const applied = result.value.applied.length
     const rejected = result.value.rejected.length
@@ -352,9 +432,14 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
   }
 
   const revealIssue = (issue: AIQualityIssue) => {
-    if (!editor || !issue.paragraphPath) return
-    editor.collapseSelectionToPoint(issue.paragraphPath, issue.startOffset ?? 0)
-    editor.focus()
+    if (!issue.paragraphPath) return
+    const offset = issue.startOffset ?? 0
+    if (onLocate) {
+      onLocate(issue.paragraphPath, offset)
+    } else if (editor) {
+      editor.collapseSelectionToPoint(issue.paragraphPath, offset)
+      editor.focus()
+    }
     onClose()
   }
 
@@ -366,6 +451,32 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
       return next
     })
   }
+
+  const readyKeys = useMemo(
+    () => extraction?.proposals.filter((p) => p.status === 'ready').map((p) => p.key) ?? [],
+    [extraction],
+  )
+  const allReadySelected = readyKeys.length > 0 && readyKeys.every((key) => selectedKeys.has(key))
+  const toggleAllReady = () => {
+    setSelectedKeys(allReadySelected ? new Set() : new Set(readyKeys))
+  }
+
+  const reviewCounts = useMemo(() => {
+    const counts = { error: 0, warning: 0, info: 0 }
+    if (review) for (const issue of review.issues) counts[issue.severity]++
+    return counts
+  }, [review])
+  const filteredIssues = useMemo(() => {
+    if (!review) return []
+    return reviewFilter === 'all'
+      ? review.issues
+      : review.issues.filter((issue) => issue.severity === reviewFilter)
+  }, [review, reviewFilter])
+
+  const diff = useMemo(
+    () => commonDiff(preview?.ok ? preview.value.sourceText : '', output),
+    [preview, output],
+  )
 
   const readySelected = extraction
     ? extraction.proposals.filter((p) => p.status === 'ready' && selectedKeys.has(p.key)).length
@@ -418,6 +529,9 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
                   <p className="text-xs text-chrome-ink-secondary leading-5">
                     {t('ai.consent.body', { source: sourceLabel, region: sourceRegion })}
                   </p>
+                  {action === 'custom' && (
+                    <p className="text-[11px] text-chrome-ink-muted">{t('ai.consent.custom')}</p>
+                  )}
                   <p className="text-[11px] text-chrome-ink-muted">{providerInfo.label}</p>
                 </div>
               </div>
@@ -515,16 +629,49 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
                 {action === 'extract' && (
                   <div className="space-y-2">
                     <label className="flex items-center gap-2 text-xs text-chrome-ink-secondary">
-                      <input type="checkbox" checked={onlyEmpty} onChange={(e) => setOnlyEmpty(e.target.checked)} />
+                      <input
+                        type="checkbox"
+                        checked={onlyEmpty}
+                        disabled={phase === 'running'}
+                        onChange={(e) => { setOnlyEmpty(e.target.checked); invalidateExtraction() }}
+                      />
                       {t('ai.extract.onlyEmpty')}
                     </label>
                     <label className="flex items-center gap-2 text-xs text-chrome-ink-secondary">
-                      <input type="checkbox" checked={includeMasked} onChange={(e) => setIncludeMasked(e.target.checked)} />
+                      <input
+                        type="checkbox"
+                        checked={includeMasked}
+                        disabled={phase === 'running'}
+                        onChange={(e) => { setIncludeMasked(e.target.checked); invalidateExtraction() }}
+                      />
                       {t('ai.extract.includeMasked')}
                     </label>
                     {includeMasked && (
                       <p className="text-[11px] text-amber-600 pl-5">{t('ai.extract.includeMaskedWarning')}</p>
                     )}
+                  </div>
+                )}
+
+                {/* Custom instruction — user-authored task, not document data */}
+                {action === 'custom' && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-medium text-chrome-ink-secondary">
+                      {t('ai.custom.instruction')}
+                    </div>
+                    <textarea
+                      value={customInstruction}
+                      onChange={(e) => setCustomInstruction(e.target.value)}
+                      disabled={phase === 'running'}
+                      rows={3}
+                      maxLength={2000}
+                      placeholder={t('ai.custom.placeholder')}
+                      className="w-full text-sm px-3 py-2 border border-line rounded-md resize-y
+                                 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100"
+                    />
+                    <div className="flex items-center justify-between text-[11px] text-chrome-ink-muted">
+                      <span>{t('ai.custom.hint')}</span>
+                      <span>{customInstruction.length}/2000</span>
+                    </div>
                   </div>
                 )}
 
@@ -570,6 +717,37 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
                                  focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100"
                     />
                     <div className="text-[11px] text-chrome-ink-muted">{t('ai.charCount', { n: output.length })}</div>
+                    {suggestion && preview?.ok && (
+                      <details className="rounded-md border border-line-subtle bg-chrome-subtle px-3 py-2">
+                        <summary className="cursor-pointer text-[11px] font-medium text-chrome-ink-secondary">
+                          {t('ai.diff.title')}
+                        </summary>
+                        <div className="mt-2 text-xs leading-5 break-words max-h-40 overflow-y-auto">
+                          {!diff.removed && !diff.added ? (
+                            <span className="text-chrome-ink-muted">{t('ai.diff.none')}</span>
+                          ) : (
+                            <>
+                              {diff.prefix.length > 0 && (
+                                <span className="text-chrome-ink-muted">
+                                  {diff.prefix.length > 80 ? `…${diff.prefix.slice(-80)}` : diff.prefix}
+                                </span>
+                              )}
+                              {diff.removed && (
+                                <del className="bg-red-50 text-red-700">{diff.removed}</del>
+                              )}
+                              {diff.added && (
+                                <ins className="bg-green-50 text-green-700 no-underline">{diff.added}</ins>
+                              )}
+                              {diff.suffix.length > 0 && (
+                                <span className="text-chrome-ink-muted">
+                                  {diff.suffix.length > 80 ? `${diff.suffix.slice(0, 80)}…` : diff.suffix}
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </details>
+                    )}
                   </div>
                 )}
 
@@ -579,6 +757,19 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
                     {extraction.sourceTruncated && (
                       <div className="text-[11px] text-amber-600">
                         {t('ai.extract.sourceTruncated', { n: extraction.sourceChars })}
+                      </div>
+                    )}
+                    {extraction.proposals.length > 0 && (
+                      <div className="flex items-center justify-between gap-2 text-[11px] text-chrome-ink-muted">
+                        <span className="min-w-0">{t('ai.extract.editHint')}</span>
+                        <button
+                          onClick={toggleAllReady}
+                          disabled={readyKeys.length === 0}
+                          className="px-2 py-1 rounded border border-line text-chrome-ink-secondary
+                                     hover:bg-chrome-muted disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
+                        >
+                          {allReadySelected ? t('ai.extract.selectNone') : t('ai.extract.selectAll')}
+                        </button>
                       </div>
                     )}
                     {extraction.proposals.length === 0 ? (
@@ -617,9 +808,20 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
                                 {p.currentDisplay ?? displayValue(p.current)}
                               </div>
                               <div className="text-chrome-ink-strong break-words">
-                                {p.status === 'ready'
-                                  ? (p.proposedDisplay ?? displayValue(p.proposed))
-                                  : displayValue(p.raw)}
+                                {p.status === 'ready' ? (
+                                  <input
+                                    aria-label={t('ai.extract.proposed')}
+                                    value={proposalOverrides[p.key]
+                                      ?? p.proposedDisplay
+                                      ?? displayValue(p.proposed)}
+                                    onChange={(e) => {
+                                      const value = e.target.value
+                                      setProposalOverrides((prev) => ({ ...prev, [p.key]: value }))
+                                    }}
+                                    className="w-full text-xs px-1.5 py-1 border border-line rounded
+                                               focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-100"
+                                  />
+                                ) : displayValue(p.raw)}
                               </div>
                               <div className={
                                 p.status === 'ready' ? 'text-green-600'
@@ -678,11 +880,39 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
                         {t('ai.review.truncated', { n: review.issues.length })}
                       </div>
                     )}
+                    {review.issues.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                        <span className="text-chrome-ink-muted mr-1">
+                          {t('ai.review.count', { n: review.issues.length })}
+                        </span>
+                        {(['all', 'error', 'warning', 'info'] as const).map((filter) => {
+                          const label = filter === 'all'
+                            ? t('ai.review.filter.all')
+                            : t(SEVERITY_KEYS[filter])
+                          const count = filter === 'all' ? review.issues.length : reviewCounts[filter]
+                          return (
+                            <button
+                              key={filter}
+                              onClick={() => setReviewFilter(filter)}
+                              className={`px-2 py-1 rounded border transition-colors ${
+                                reviewFilter === filter
+                                  ? 'bg-blue-50 border-blue-200 text-blue-700'
+                                  : 'border-line text-chrome-ink-secondary hover:bg-chrome-muted'
+                              }`}
+                            >
+                              {label} ({count})
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
                     {review.issues.length === 0 ? (
                       <div className="text-xs text-chrome-ink-muted">{t('ai.review.none')}</div>
+                    ) : filteredIssues.length === 0 ? (
+                      <div className="text-xs text-chrome-ink-muted">{t('ai.review.filter.none')}</div>
                     ) : (
                       <div className="space-y-2 max-h-[46vh] overflow-y-auto">
-                        {review.issues.map((issue, i) => (
+                        {filteredIssues.map((issue, i) => (
                           <button
                             key={`${i}-${issue.message}`}
                             onClick={() => revealIssue(issue)}
@@ -767,6 +997,7 @@ export function AIAssistantDialog({ open, onClose, initialAction, onApplied }: A
                     <button onClick={run}
                             disabled={
                               (isTextAction(action) && preview !== null && !preview.ok)
+                              || (action === 'custom' && customInstruction.trim().length === 0)
                               || (availability !== null && !availability.ok)
                             }
                             className="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded bg-blue-600 text-white hover:bg-blue-700

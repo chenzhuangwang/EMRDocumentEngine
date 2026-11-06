@@ -73,6 +73,10 @@ function fakeEditor(overrides: Record<string, unknown> = {}) {
         proposals: [{
           key: 'DE001', nodeId: 'st1', name: '主诉', status: 'ready', proposed: '头痛',
           proposedDisplay: '头痛', current: undefined, raw: '头痛',
+          spec: {
+            key: 'DE001', name: '主诉', placeholder: '', required: false, masked: false,
+            dataType: 'S1', filled: false,
+          },
         }],
         excluded: [], includeMasked: false,
         unmatched: [], ambiguousKeys: [], sourceChars: 10, sourceTruncated: false, createdAt: 1,
@@ -145,6 +149,27 @@ describe('AIAssistantDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
   })
 
+  it('自定义指令为空时禁用生成; 填写后连同指令交给引擎', async () => {
+    grantAIConsent('fake')
+    render(<AIAssistantDialog open onClose={() => {}} initialAction="custom" />)
+
+    const instruction = screen.getByPlaceholderText('例如：改为更正式的病程记录语气，保留所有事实。')
+    const generate = screen.getByText('生成') as HTMLButtonElement
+    expect(generate.disabled).toBe(true)
+
+    fireEvent.change(instruction, { target: { value: '改成正式语气' } })
+    expect(generate.disabled).toBe(false)
+    fireEvent.click(generate)
+    await waitFor(() => expect(screen.getByText('替换选区')).toBeTruthy())
+
+    const editor = state.editor as Record<string, ReturnType<typeof vi.fn>>
+    expect(editor.streamAITextAction).toHaveBeenCalledWith(
+      'custom',
+      expect.any(Function),
+      expect.objectContaining({ instruction: '改成正式语气' }),
+    )
+  })
+
   it('字段抽取结果表出现, 应用把选中的键交给 Editor', async () => {
     grantAIConsent('fake')
     render(<AIAssistantDialog open onClose={() => {}} initialAction="extract" />)
@@ -152,11 +177,14 @@ describe('AIAssistantDialog', () => {
     fireEvent.click(screen.getByText('生成'))
     await waitFor(() => expect(screen.getByText('主诉')).toBeTruthy())
 
+    const proposed = screen.getByLabelText('建议值') as HTMLInputElement
+    fireEvent.change(proposed, { target: { value: '发热' } })
     fireEvent.click(screen.getByText('应用选中字段 (1)'))
     const editor = state.editor as Record<string, ReturnType<typeof vi.fn>>
     expect(editor.applyAIFieldExtraction).toHaveBeenCalledWith(
       expect.objectContaining({ documentId: 'doc' }),
       ['DE001'],
+      { DE001: '发热' },
     )
   })
 
@@ -172,5 +200,57 @@ describe('AIAssistantDialog', () => {
     const editor = state.editor as Record<string, ReturnType<typeof vi.fn>>
     expect(editor.collapseSelectionToPoint).toHaveBeenCalledWith(['doc', 'p'], 0)
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('提供 onLocate 时, 审阅定位交给页面 (含滚动) 而不是只折叠光标', async () => {
+    grantAIConsent('fake')
+    const onLocate = vi.fn()
+    const onClose = vi.fn()
+    render(
+      <AIAssistantDialog
+        open
+        onClose={onClose}
+        onLocate={onLocate}
+        initialAction="review"
+      />,
+    )
+
+    fireEvent.click(screen.getByText('开始审阅'))
+    await waitFor(() => expect(screen.getByText('缺少睡眠记录')).toBeTruthy())
+    fireEvent.click(screen.getByText('缺少睡眠记录'))
+
+    expect(onLocate).toHaveBeenCalledWith(['doc', 'p'], 0)
+    expect(onClose).toHaveBeenCalled()
+  })
+
+  it('审阅可按严重度筛选, 筛选后列表只显示对应条目', async () => {
+    grantAIConsent('fake')
+    state.editor = fakeEditor({
+      reviewAIQuality: vi.fn(async () => ({
+        ok: true,
+        value: {
+          providerId: 'fake',
+          issues: [
+            {
+              severity: 'warning', message: '缺少睡眠记录', quote: '精神可', anchor: 'exact',
+              paragraphPath: ['doc', 'p'], startOffset: 0,
+            },
+            {
+              severity: 'error', message: '缺少诊断', quote: '诊断', anchor: 'none',
+            },
+          ],
+          sourceChars: 10, sourceTruncated: false, malformed: 0, issuesTruncated: false, createdAt: 1,
+        },
+      })),
+    })
+    render(<AIAssistantDialog open onClose={() => {}} initialAction="review" />)
+
+    fireEvent.click(screen.getByText('开始审阅'))
+    await waitFor(() => expect(screen.getByText('缺少睡眠记录')).toBeTruthy())
+    expect(screen.getByText('缺少诊断')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: '错误 (1)' }))
+    expect(screen.queryByText('缺少睡眠记录')).toBeNull()
+    expect(screen.getByText('缺少诊断')).toBeTruthy()
   })
 })

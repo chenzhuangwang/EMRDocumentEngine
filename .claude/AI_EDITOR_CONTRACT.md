@@ -3501,6 +3501,21 @@ Text-action scope (v1) is deliberately narrow.
       current paragraph; `continue` inserts at the cursor. Source text
       above the run limit is rejected, not silently truncated.
 
+Custom text instructions are user intent, not document data.
+
+    - The `custom` text action carries a host-supplied `instruction`.
+      It is user-authored intent (e.g. "rewrite in a more formal
+      clinical-note tone"), NOT document content, and MUST be
+      non-empty and length-capped (2000 characters) before any request.
+      Invalid instructions return `invalid_instruction` without calling
+      the provider.
+    - The document text is still enclosed in the JSON data envelope;
+      the custom instruction MUST NOT be used to bypass the envelope,
+      the text-action scope rules, preview, one-shot application or
+      the one-undo-unit rule. The instruction may be retained on the
+      suggestion for provenance only; it is not written to the
+      document.
+
 Field extraction is built on the EXISTING binding projection.
 
     - The field schema comes from `boundControlProjectionOf` (§12.10) —
@@ -3534,6 +3549,19 @@ Field extraction is built on the EXISTING binding projection.
       numeric field. Non-unique display names are rejected.
     - Filled fields are skipped unless the caller explicitly enables
       overwrite. Unknown model keys are reported, never written.
+
+Previewed field values may be edited by the user, but are still untrusted.
+
+    - The host UI MAY let the user correct a proposed field value before
+      applying. Apply MUST run the edited value through the same
+      `normalizeValue` + `validateControlValue` boundary as the model's
+      original value; an invalid edit goes to `rejected` with a
+      machine-readable reason and is never coerced or silently dropped.
+      Node/current-value/permission/formula/masked stale checks run
+      BEFORE the edited value is accepted.
+    - Editing a proposal is a host-preview convenience, not a second
+      write path: the edit still lands through `SetBoundValuesCommand`
+      in the same one-undo-unit application.
 
 Privacy is the default, not an option.
 
@@ -3586,8 +3614,9 @@ Errors are typed results, not exceptions.
 
     Expected states — missing provider, unsupported capability,
     non-editable mode, empty source, unsupported selection, no fields,
-    aborted, stale range, apply failed — return `AIResult` with a
-    machine-readable reason. They MUST NOT be thrown as control flow.
+    invalid instruction, aborted, stale range, apply failed — return
+    `AIResult` with a machine-readable reason. They MUST NOT be thrown
+    as control flow.
     Provider/transport failures are caught and surfaced as
     `request_failed`; abort is idempotent.
 

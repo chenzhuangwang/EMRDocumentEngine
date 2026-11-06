@@ -27,7 +27,7 @@ export interface AIPrompt {
   prompt: string
 }
 
-const ACTION_KEYS: Record<AITextAction, Parameters<typeof locale.t>[0]> = {
+const ACTION_KEYS: Record<Exclude<AITextAction, 'custom'>, Parameters<typeof locale.t>[0]> = {
   polish: 'ai.prompt.action.polish',
   rewrite: 'ai.prompt.action.rewrite',
   expand: 'ai.prompt.action.expand',
@@ -37,7 +37,11 @@ const ACTION_KEYS: Record<AITextAction, Parameters<typeof locale.t>[0]> = {
 }
 
 /** 文本动作提示词 */
-export function buildTextPrompt(action: AITextAction, capture: AITextCapture): AIPrompt {
+export function buildTextPrompt(
+  action: AITextAction,
+  capture: AITextCapture,
+  instruction?: string,
+): AIPrompt {
   // 数据用 JSON 信封而不是裸标签: JSON.stringify 会转义引号/换行/`</tag>`，
   // 文档内容无法闭合外层信封来注入指令。提示词里明说这是数据。
   const payload = JSON.stringify({
@@ -45,10 +49,15 @@ export function buildTextPrompt(action: AITextAction, capture: AITextCapture): A
     source: capture.sourceText,
     after: capture.after,
   }, null, 2)
+  // custom 的 instruction 是用户自写的处理要求, 不是文档数据; 文档仍然只
+  // 以 JSON 信封出现。引擎在调用前已校验非空/长度 (AIAssistant.runText)。
+  const task = action === 'custom'
+    ? locale.t('ai.prompt.action.custom', { instruction: instruction ?? '' })
+    : locale.t(ACTION_KEYS[action])
   return {
     system: locale.t('ai.prompt.text.system'),
     prompt: locale.t('ai.prompt.text.template', {
-      instruction: locale.t(ACTION_KEYS[action]),
+      instruction: task,
       payload,
     }),
   }

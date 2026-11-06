@@ -24,6 +24,7 @@ import { generateCommandId } from '../command/ICommand'
 import { DeleteRangeCommand } from '../command/commands/DeleteRangeCommand'
 import { InsertTextCommand } from '../command/commands/InsertTextCommand'
 import { validateControlValue } from '../document/control/ControlValue'
+import type { ControlValueRejectReason } from '../document/control/ControlValue'
 import { resolveDisplay } from '../document/control/ControlDisplay'
 import { paragraphTextLength } from '../document/selection/SelectionCollector'
 import type {
@@ -38,6 +39,7 @@ import type {
   AIExtractOptions,
   AIFieldApplyResult,
   AIFieldExtraction,
+  AIFieldOverrides,
   AIFieldProposal,
   AIFieldSpec,
   AIProvider,
@@ -72,6 +74,8 @@ export const AI_COMMAND_AUTHOR = 'ai-assistant'
 
 /** 单次生成的最大字符数 (防模型失控/恶意响应) */
 const MAX_OUTPUT_CHARS = 20000
+/** 自定义指令的最大长度 (用户输入, 不是文档数据) */
+const MAX_INSTRUCTION_CHARS = 2000
 /** 单条字段值/引用/说明的长度上限 */
 const MAX_FIELD_VALUE_CHARS = 2000
 const MAX_QUOTE_CHARS = 500
@@ -378,6 +382,15 @@ export class AIAssistant {
     const available = this.availability(action)
     if (!available.ok) return { ok: false, reason: available.reason ?? 'provider_missing' }
 
+    // custom 的指令是用户输入, 与文档数据分开校验: 空/超长在触网前拒绝。
+    const instruction = action === 'custom' ? (opts?.instruction ?? '').trim() : undefined
+    if (action === 'custom') {
+      if (!instruction) return { ok: false, reason: 'invalid_instruction', detail: 'empty' }
+      if (instruction.length > MAX_INSTRUCTION_CHARS) {
+        return { ok: false, reason: 'invalid_instruction', detail: 'too_long' }
+      }
+    }
+
     const captured = captureTextContext(this.editor, action, opts)
     if (!captured.ok) return captured
 
@@ -385,7 +398,7 @@ export class AIAssistant {
     const info = this.infoOf(provider)
     if (!provider || !info) return { ok: false, reason: 'provider_unavailable' }
 
-    const prompt = buildTextPrompt(action, captured.value)
+    const prompt = buildTextPrompt(action, captured.value, instruction)
     const ctrl = this.beginRequest(opts?.signal, opts?.timeoutMs)
     let replacement = ''
 
@@ -428,6 +441,7 @@ export class AIAssistant {
         value: {
           id: generateCommandId(),
           action,
+          ...(instruction !== undefined ? { instruction } : {}),
           providerId: info.id,
           source: captured.value.range,
           replacement,
@@ -655,6 +669,7 @@ export class AIAssistant {
         key: spec.key,
         nodeId: item.nodeId,
         name: spec.name,
+        spec,
         currentDisplay: item.display,
         ...(spec.current !== undefined ? { current: spec.current } : {}),
         raw,
@@ -736,6 +751,7 @@ export class AIAssistant {
   applyFieldExtraction(
     extraction: AIFieldExtraction,
     keys?: readonly string[],
+    overrides?: AIFieldOverrides,
   ): AIResult<AIFieldApplyResult> {
     const mode = this.editor.getStore().state.runtime.view.mode
     if (mode !== 'edit' && mode !== 'form') return { ok: false, reason: 'mode_not_editable' }
@@ -754,6 +770,7 @@ export class AIAssistant {
     }
 
     const staleKeys: string[] = []
+    const rejectedOverrides: Array<{ key: string; reason: ControlValueRejectReason }> = []
     const record: Record<string, ControlValue | undefined> = Object.create(null)
 
     for (const proposal of extraction.proposals) {
@@ -780,19 +797,85 @@ export class AIAssistant {
         staleKeys.push(proposal.key)
         continue
       }
+
+      // 用户改写的建议值仍走与模型原值完全相同的 normalize + validate 边界。
+      // 预览不是可信输入; 不合法就进 rejected, 不静默截断/强转。
+      if (overrides && Object.prototype.hasOwnProperty.call(overrides, proposal.key)) {
+        if (!proposal.spec) {
+          rejectedOverrides.push({ key: proposal.key, reason: 'type_mismatch' })
+          continue
+        }
+        const element = this.editor.getElement(item.nodeId)
+        if (!element) {
+          rejectedOverrides.push({ key: proposal.key, reason: 'type_mismatch' })
+          continue
+        }
+        // 用**当前** element 的格式约束覆盖生成时的快照: 生成后模板定义
+        // 可能变过, 改写值必须按落盘时的规则校验 (setBoundValues 还会再校验)。
+        const format = element.format
+        const currentSpec: AIFieldSpec = {
+          ...proposal.spec,
+          ...(format?.dataType ? { dataType: format.dataType } : {}),
+          ...(format?.enums?.multiple === true ? { multiple: true } : {}),
+          ...(format?.minLength !== undefined ? { minLength: format.minLength } : {}),
+          ...(format?.maxLength !== undefined ? { maxLength: format.maxLength } : {}),
+          ...(format?.scale !== undefined ? { scale: format.scale } : {}),
+          ...(item.enumOptions ? { options: item.enumOptions } : {}),
+        }
+        const normalized = normalizeValue(
+          overrides[proposal.key],
+          currentSpec,
+          item.enumOptions ?? undefined,
+        )
+        if (normalized.reason) {
+          // BoundValuesWriteResult 的理由码是 ControlValue 的封闭集合; 把
+          // 预览层特有的两个理由映射到最接近的既有码 (仍如实拒绝)。
+          const reason: ControlValueRejectReason = normalized.reason === 'enum_name_ambiguous'
+            ? 'enum_value_not_allowed'
+            : 'string_length_out_of_range'
+          rejectedOverrides.push({ key: proposal.key, reason })
+          continue
+        }
+        const validation = validateControlValue(
+          normalized.value,
+          element as ElementMeta,
+          { editable: true },
+          item.enumOptions ?? undefined,
+        )
+        if (!validation.ok) {
+          rejectedOverrides.push({ key: proposal.key, reason: validation.reason })
+          continue
+        }
+        record[proposal.key] = validation.value
+        continue
+      }
+
       record[proposal.key] = proposal.proposed
     }
 
     if (Object.keys(record).length === 0) {
       return {
         ok: true,
-        value: { applied: [], rejected: [], ambiguous: [], unmatched: [], staleKeys },
+        value: {
+          applied: [],
+          rejected: rejectedOverrides,
+          ambiguous: [],
+          unmatched: [],
+          staleKeys,
+        },
       }
     }
 
     const written = this.editor.setBoundValues(record, { author: AI_COMMAND_AUTHOR })
     this.editor.focus()
-    return { ok: true, value: { ...written, staleKeys } }
+    return {
+      ok: true,
+      value: {
+        ...written,
+        rejected: [...written.rejected, ...rejectedOverrides],
+        staleKeys,
+      },
+    }
   }
 
   // ---- 语义质控 (只读) ----

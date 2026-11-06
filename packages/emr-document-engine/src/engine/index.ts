@@ -359,6 +359,7 @@ export type {
   AIExtractOptions,
   AIFieldApplyResult,
   AIFieldExtraction,
+  AIFieldOverrides,
   AIFieldProposal,
   AIFieldProposalStatus,
   AIFieldSpec,

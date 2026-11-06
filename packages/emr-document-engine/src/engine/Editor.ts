@@ -115,7 +115,7 @@ import type { ControlValueValidationResult, ControlValuePermissions } from './do
 import { AIAssistant } from './ai/AIAssistant'
 import type {
   AIAction, AIAvailability, AIExtractOptions, AIFieldApplyResult, AIFieldExtraction,
-  AIProvider, AIQualityReview, AIResult, AIReviewOptions,
+  AIFieldOverrides, AIProvider, AIQualityReview, AIResult, AIReviewOptions,
   AITextAction, AITextApplyResult, AITextPreview, AITextRunOptions, AITextSuggestion,
 } from './ai/AITypes'
 
@@ -4381,8 +4381,9 @@ export class Editor {
   applyAIFieldExtraction(
     extraction: AIFieldExtraction,
     keys?: readonly string[],
+    overrides?: AIFieldOverrides,
   ): AIResult<AIFieldApplyResult> {
-    return this.ai.applyFieldExtraction(extraction, keys)
+    return this.ai.applyFieldExtraction(extraction, keys, overrides)
   }
 
   /** 语义质控审阅 (只读建议, 不写文档) */
@@ -4535,7 +4536,11 @@ export interface IEditor {
   applyAITextSuggestion(suggestion: AITextSuggestion, replacementOverride?: string): AIResult<AITextApplyResult>
   cancelAI(): void
   extractAIFields(opts?: AIExtractOptions): Promise<AIResult<AIFieldExtraction>>
-  applyAIFieldExtraction(extraction: AIFieldExtraction, keys?: readonly string[]): AIResult<AIFieldApplyResult>
+  applyAIFieldExtraction(
+    extraction: AIFieldExtraction,
+    keys?: readonly string[],
+    overrides?: AIFieldOverrides,
+  ): AIResult<AIFieldApplyResult>
   reviewAIQuality(opts?: AIReviewOptions): Promise<AIResult<AIQualityReview>>
   // ---- 事务边界 ----
   runInMacro<T>(fn: () => T): T

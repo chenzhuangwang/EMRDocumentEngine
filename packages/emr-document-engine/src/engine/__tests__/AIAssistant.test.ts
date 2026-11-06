@@ -162,6 +162,42 @@ describe('AIAssistant — 文本动作', () => {
     expect(paraText(editor, paraId)).toBe('患者今日精神状态良好。')
   })
 
+  it('自定义指令: 空/超长在触网前拒绝, 合法指令进入提示词并保存 provenance', async () => {
+    const doc = buildDoc((d, add) => {
+      const t = createTextNode('原始文字')
+      const p = createParagraph([t.id])
+      add(t); add(p)
+      d.body.children = [p.id]
+    })
+    const editor = mountEditor(doc)
+    let prompt = ''
+    let calls = 0
+    editor.setAIProvider(fakeProvider('改写后', ['text'], (req) => {
+      prompt = req.prompt
+      calls++
+    }))
+
+    const empty = await editor.runAITextAction('custom')
+    expect(empty).toMatchObject({ ok: false, reason: 'invalid_instruction', detail: 'empty' })
+    expect(calls).toBe(0)
+
+    const tooLong = await editor.runAITextAction('custom', { instruction: 'x'.repeat(2001) })
+    expect(tooLong).toMatchObject({ ok: false, reason: 'invalid_instruction', detail: 'too_long' })
+    expect(calls).toBe(0)
+
+    const ok = await editor.runAITextAction('custom', { instruction: '改成正式语气' })
+    expect(ok.ok).toBe(true)
+    if (!ok.ok) return
+    expect(prompt).toContain('改成正式语气')
+    expect(ok.value.instruction).toBe('改成正式语气')
+
+    const before = editor.getSerializedDocument()
+    expect(editor.applyAITextSuggestion(ok.value).ok).toBe(true)
+    expect(paraText(editor, doc.body.children[0])).toBe('改写后')
+    editor.undo()
+    expect(editor.getSerializedDocument()).toBe(before)
+  })
+
   it('生成后文档变过 → stale_range, 不覆盖用户改动', async () => {
     const doc = buildDoc((d, add) => {
       const t = createTextNode('原始文字')
@@ -484,6 +520,45 @@ describe('AIAssistant — 字段抽取', () => {
     expect(editor.getControlValue(result.value.proposals[0].nodeId)).toBe('b')
 
     editor.undo()
+    expect(editor.getSerializedDocument()).toBe(before)
+  })
+
+  it('用户改写建议值 → 重新归一化/校验后写入; 一次撤销还原', async () => {
+    const doc = fieldDoc()
+    const editor = mountEditor(doc)
+    const before = editor.getSerializedDocument()
+    editor.setAIProvider(fakeProvider('{"DE001":"b"}'))
+    const result = await editor.extractAIFields()
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const nodeId = result.value.proposals[0].nodeId
+
+    const applied = editor.applyAIFieldExtraction(result.value, undefined, { DE001: '甲' })
+    expect(applied.ok).toBe(true)
+    if (!applied.ok) return
+    expect(applied.value.applied).toHaveLength(1)
+    expect(editor.getControlValue(nodeId)).toBe('a')
+
+    editor.undo()
+    expect(editor.getSerializedDocument()).toBe(before)
+  })
+
+  it('用户改写建议值非法 → 进入 rejected, 不写文档', async () => {
+    const doc = fieldDoc()
+    const editor = mountEditor(doc)
+    const before = editor.getSerializedDocument()
+    editor.setAIProvider(fakeProvider('{"DE001":"b"}'))
+    const result = await editor.extractAIFields()
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+
+    const applied = editor.applyAIFieldExtraction(result.value, undefined, { DE001: 'zzz' })
+    expect(applied.ok).toBe(true)
+    if (!applied.ok) return
+    expect(applied.value.applied).toHaveLength(0)
+    expect(applied.value.rejected).toEqual([
+      { key: 'DE001', reason: 'enum_value_not_allowed' },
+    ])
     expect(editor.getSerializedDocument()).toBe(before)
   })
 

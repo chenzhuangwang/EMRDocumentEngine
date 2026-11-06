@@ -36,6 +36,7 @@ export type AITextAction =
   | 'shorten'    // 精简
   | 'continue'   // 续写 (光标处插入)
   | 'summarize'  // 摘要
+  | 'custom'     // 自定义要求 (由调用方提供 instruction)
 
 /** 对话框/工具栏可发起的全部 AI 动作 */
 export type AIAction = AITextAction | 'extract' | 'review'
@@ -109,6 +110,7 @@ export type AIErrorReason =
   | AIUnavailableReason
   | 'request_failed'    // Provider 抛错或返回非 2xx
   | 'invalid_response'  // 模型输出无法解析/结构不符
+  | 'invalid_instruction' // 自定义指令为空/过长 (文本动作 custom)
   | 'response_too_large' // 输出超过上限
   | 'aborted'           // 用户取消
   | 'timeout'           // 请求超时
@@ -159,6 +161,8 @@ export interface AITextSuggestion {
   /** 建议 id —— 应用一次即消费, 防止同一条建议重复落盘 */
   id: string
   action: AITextAction
+  /** 自定义动作的原文指令 (仅 provenance; 不参与落盘) */
+  instruction?: string
   providerId: string
   source: AITextRange
   replacement: string
@@ -174,6 +178,8 @@ export interface AITextRunOptions {
   maxSourceChars?: number
   /** 请求超时 (ms); Provider 不理会 AbortSignal 也会按时结束 */
   timeoutMs?: number
+  /** 仅 custom 动作使用: 用户自写的处理要求; 空/超长返回 invalid_instruction */
+  instruction?: string
 }
 
 /** 文本输入所在区域 (供外发前披露) */
@@ -234,6 +240,12 @@ export interface AIFieldProposal {
   key: string
   nodeId: string
   name: string
+  /**
+   * 生成建议时的字段规格快照 (本地投影, 不发送给模型)。
+   * 应用用户改写的建议值时, 仍用同一份规格重新走 normalize + validate。
+   * 旧版/外部构造的 proposal 可能没有它; 此时改写值会被拒绝而不是猜测。
+   */
+  spec?: AIFieldSpec
   current?: ControlValue
   /** 当前值的显示形态 (枚举映射为显示名; 与屏幕同源) */
   currentDisplay?: string
@@ -296,6 +308,12 @@ export interface AIExtractOptions {
   signal?: AbortSignal
   timeoutMs?: number
 }
+
+/**
+ * 用户在预览里改写的建议值 (key -> 原始输入)。
+ * 应用时会重新 normalize + validateControlValue; 不是可信输入。
+ */
+export type AIFieldOverrides = Record<string, ControlValue>
 
 /** 抽取应用结果 = 既有批量写入结果 + 建议过期键 */
 export interface AIFieldApplyResult extends BoundValuesWriteResult {

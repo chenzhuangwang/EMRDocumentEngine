@@ -83,6 +83,7 @@ describe('normalizeAIEndpoint', () => {
 
 describe('readAIProviderConfig', () => {
   it('未配置端点 → null', () => {
+    vi.stubEnv('VITE_AI_ENDPOINT', '')
     expect(readAIProviderConfig()).toBeNull()
   })
 

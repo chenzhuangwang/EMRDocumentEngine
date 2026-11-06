@@ -1546,7 +1546,12 @@ function EditorPageInner({
       <AIAssistantDialog
         open={aiDialog.open}
         initialAction={aiDialog.action}
-        onClose={() => setAIDialog((s) => ({ ...s, open: false }))}
+        onClose={() => {
+          setAIDialog((s) => ({ ...s, open: false }))
+          // 与其它弹框同口径: Radix 关闭后焦点会回弹到 body, 延后一帧交回画布
+          refocusEditor()
+        }}
+        onLocate={revealLocation}
       />
       <FindReplaceDialog
         open={findReplaceOpen}

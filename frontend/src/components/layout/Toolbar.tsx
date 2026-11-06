@@ -21,7 +21,7 @@ import {
   Rows3, Rows, Columns3, Columns,
   ArrowUpToLine, ArrowLeftToLine,
   Droplets, Puzzle, Scissors, ListTree,
-  Sparkles, Wand2, PenLine, Expand, Shrink, ArrowRight, ListChecks, ShieldCheck,
+  Sparkles, Wand2, PenLine, Pencil, Expand, Shrink, ArrowRight, ListChecks, ShieldCheck,
 } from 'lucide-react'
 import type { ToolbarAction, AIAction } from '@emrde/document-engine'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
@@ -693,6 +693,7 @@ const AI_MENU_ITEMS: readonly {
   { action: 'shorten', labelKey: 'ai.action.shorten', icon: <Shrink size={14} /> },
   { action: 'continue', labelKey: 'ai.action.continue', icon: <ArrowRight size={14} /> },
   { action: 'summarize', labelKey: 'ai.action.summarize', icon: <AlignLeft size={14} /> },
+  { action: 'custom', labelKey: 'ai.action.custom', icon: <Pencil size={14} /> },
 ]
 
 const AI_MENU_EXTRA: readonly {
