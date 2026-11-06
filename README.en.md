@@ -25,11 +25,11 @@
 
 ## Project Introduction
 
-The EMR Document Editor Engine is an electronic medical record (EMR) document editing system built for clinical scenarios, covering the full loop from document creation, structured editing and template management through to quality control. The project uses a separated front-end / back-end architecture:
+The EMR Document Editor Engine is an electronic medical record (EMR) document system built around an **embeddable editing core**, covering the full loop from document creation and structured editing through template management, quality control and AI assistance. The repository is a single monorepo with an engine package, a demo application and a reference backend:
 
-- **Front end**: a self-developed HTML5 Canvas rendering engine delivering high-performance document editing and true A4 typesetting.
-- **Back end**: Spring Boot + MyBatis-Plus, providing RESTful APIs, JWT authentication and WebSocket real-time communication infrastructure.
-- **Framework- and platform-agnostic runtime**: the editor engine decouples the host environment through the `EditorHost` capability interface (a six-tuple of text / font / surface / viewport / input / platform), so it can be embedded in any host — React, Vue, Electron, Web Workers — with zero browser globals in the engine source.
+- **Engine package `@emrde/document-engine`**: a self-developed HTML5 Canvas layout / rendering core with zero browser globals in the source. Host capabilities are injected through the `EditorHost` six-tuple (text / font / surface / viewport / input / platform), so the same engine can be embedded in React, Vue, Electron, a Web Worker or plain Node.
+- **React demo application**: `frontend/` holds the full editor shell, toolbar, dialogs, AI assistant and export UI; during development it references the engine source directly by package name.
+- **Spring Boot reference backend**: `backend/` provides REST APIs, JWT authentication and WebSocket infrastructure; the front-end demo/offline mode can use built-in mock data.
 
 ## Online Demo
 
@@ -92,7 +92,7 @@ No local setup required — just open it and try:
 
 > See the [Roadmap](#roadmap) at the end for PDF / DOCX export, HarfBuzz shaping, collaborative editing, audit logging and more.
 
-## Recent Updates (2026-10)
+## Recent Updates (2026-11)
 
 - **AI assistance landed**: text polish / rewrite / expand / shorten / continue / summarize, smart fill and semantic review; suggestions are preview-only and never auto-apply, applying goes through commands as one undoable edit, and masked fields are not sent
 - **AI assistant improvements**: custom instructions and source-diff comparison; extraction suggestions are editable/selectable and re-validated on apply; semantic review is severity-filterable and scrolls to the located quote; focus returns to the canvas after closing; timeouts settle through the engine
@@ -162,7 +162,7 @@ The editor engine injects host capabilities through the `EditorHost` six-tuple (
 | Cache | Redis |
 | API docs | Springdoc OpenAPI (Swagger) |
 | Database | MySQL 8.0+ (built-in H2 mode for development) |
-| Testing | Vitest + Testing Library (215 test files, ~2,400 cases; Playwright E2E planned) |
+| Testing | Vitest + Testing Library (218 test files, 2,432 passing / 1 skipped; Playwright E2E planned) |
 
 ## Quick Start
 
@@ -258,12 +258,14 @@ EMRDocumentEngine/
 │       │   ├── format/         # Feature modules such as the format painter
 │       │   ├── evaluation/     # Control scoring
 │       │   ├── context/        # Right-click context snapshot
+│       │   ├── ai/             # AI assistance (provider injection / prompts / suggestion preview; the engine never touches the network)
 │       │   ├── i18n/           # Internationalization
 │       │   └── __tests__/      # Engine unit tests
 │       ├── src/platform/dom/   # Browser host implementation (Canvas / clipboard / IndexedDB)
 │       ├── src/platform/react/ # React adapter (EditorProvider)
 │       ├── src/lib/            # Export / print / provenance feature layer
-│       ├── package.json        # Distribution manifest (four subpath entries)
+│       ├── scripts/            # Engine tooling (pack.mjs packaging / verify.mjs out-of-repo verification)
+│       ├── package.json        # Distribution manifest (four subpath entries + pack/verify scripts)
 │       ├── vite.config.ts      # Library build (no minification, IP-POLICY §5)
 │       └── tsconfig.json       # Declaration build
 ├── frontend/                   # Front-end application
@@ -279,6 +281,7 @@ EMRDocumentEngine/
 ├── output/                     # Project documents (research / PRD / architecture / UIUX / spec)
 ├── knowledge/                  # Knowledge base
 ├── scripts/                    # Engineering scripts (file headers / provenance / archive)
+│   └── hooks/pre-push          # Git hook sample (notifies GoCD after a push)
 ├── docker-compose.yml          # Docker Compose configuration
 ├── nginx.conf                  # Nginx site and reverse-proxy configuration
 ├── LICENSE                     # MPL-2.0 License

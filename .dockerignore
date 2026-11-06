@@ -23,7 +23,7 @@ node_modules
 dist
 frontend/dist
 packages/emr-document-engine/dist
-dist-packages
+packages/emr-document-engine/dist-packages
 .vite
 *.local
 *.tsbuildinfo
@@ -41,7 +41,8 @@ knowledge
 output
 docker-compose.yml
 nginx.conf
-pre-push
+scripts
+packages/emr-document-engine/scripts
 
 # ---- 测试与 IDE ----
 coverage

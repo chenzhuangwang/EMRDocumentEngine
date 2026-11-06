@@ -127,7 +127,7 @@ export const EXCLUDE_PATH_PREFIXES = Object.freeze([
   'frontend/node_modules/',
   'frontend/dist/',
   'packages/emr-document-engine/dist/',  // 引擎分包构建产物 (契约 §32, 已 gitignore; 此处兜底)
-  'dist-packages/',             // npm pack 出的 tarball
+  'packages/emr-document-engine/dist-packages/',  // npm pack 出的 tarball
   'backend/target/',
 ])
 

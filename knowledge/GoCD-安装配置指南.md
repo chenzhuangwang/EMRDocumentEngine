@@ -17,13 +17,13 @@ GoCD 是 ThoughtWorks 开源的一款持续交付服务器，采用 **Server + A
 
 ### 本项目的 GoCD 现状
 
-代码仓库已内置一个 `pre-push` 钩子，在每次 `git push` 后通知 GoCD 拉取最新代码：
+代码仓库在 `scripts/hooks/pre-push` 内置了一个 `pre-push` 钩子，在每次 `git push` 后通知 GoCD 拉取最新代码：
 
 - **GoCD Server 地址**：`139.196.151.15:8153`
 - **代码仓库**：`https://gitee.com/wangwang_1_1665527118/emrdocument-engine.git`
 - **通知接口**：`POST http://<GOCD_SERVER>/go/api/admin/materials/git/notify`
 
-> 钩子脚本见仓库根目录 [pre-push](../pre-push)。它利用了 GoCD 的 Git 物料变更通知 API，
+> 钩子脚本见 [scripts/hooks/pre-push](../scripts/hooks/pre-push)。它利用了 GoCD 的 Git 物料变更通知 API，
 > 让 push 后立即触发流水线，而不用等 GoCD 的轮询周期。
 
 ---

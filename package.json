@@ -2,7 +2,7 @@
   "name": "emrdocument-engine-workspace",
   "private": true,
   "version": "0.0.0",
-  "description": "Repo-level tooling only. Application code lives in frontend/ and backend/.",
+  "description": "EMR document editing engine monorepo: distributable @emrde/document-engine, React demo app, Spring Boot reference backend and integration docs.",
   "license": "MPL-2.0",
   "author": "陈庄旺 <1665527118@qq.com>",
   "type": "module",
@@ -11,7 +11,7 @@
     "headers:check": "node scripts/check-headers.mjs",
     "verify:provenance": "node scripts/verify-provenance.mjs",
     "archive:snapshot": "node scripts/archive-snapshot.mjs",
-    "engine:pack": "node scripts/pack-engine.mjs",
-    "engine:verify": "node scripts/verify-engine-package.mjs"
+    "engine:pack": "npm --prefix packages/emr-document-engine run pack",
+    "engine:verify": "npm --prefix packages/emr-document-engine run verify"
   }
 }

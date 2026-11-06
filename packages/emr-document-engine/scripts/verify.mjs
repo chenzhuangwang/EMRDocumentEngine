@@ -5,7 +5,7 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // ============================================================
-// verify-engine-package.mjs — 「别的项目能否直接导入使用」的端到端证据
+// verify.mjs — 「别的项目能否直接导入使用」的端到端证据
 //
 // 主张 (README / 契约 §32): 引擎可以完全剥离出去, 被任意项目 import。
 // 一个主张只有在一个**不在本仓库内**的消费方里真的跑通, 才算被证明。
@@ -18,9 +18,9 @@
 // 找不到本仓库的 node_modules, 依赖只能靠显式 symlink 提供, 结果才是真的。
 //
 // 用法:
-//   node scripts/verify-engine-package.mjs
-//   node scripts/verify-engine-package.mjs --tarball dist-packages/xxx.tgz
-//   node scripts/verify-engine-package.mjs --keep       保留临时目录供排查
+//   node packages/emr-document-engine/scripts/verify.mjs
+//   node packages/emr-document-engine/scripts/verify.mjs --tarball <path/to/xxx.tgz>
+//   node packages/emr-document-engine/scripts/verify.mjs --keep  保留临时目录供排查
 // ============================================================
 
 import { execFileSync } from 'node:child_process'
@@ -34,9 +34,10 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(HERE, '..')
+const PKG_DIR = path.resolve(HERE, '..')
+const REPO_ROOT = path.resolve(PKG_DIR, '..', '..')
 const FRONTEND_NM = path.join(REPO_ROOT, 'frontend', 'node_modules')
-const OUT_DIR = path.join(REPO_ROOT, 'dist-packages')
+const OUT_DIR = path.join(PKG_DIR, 'dist-packages')
 
 const argv = process.argv.slice(2)
 const KEEP = argv.includes('--keep')
@@ -114,7 +115,7 @@ const NPM = process.platform === 'win32' ? 'npm.cmd' : 'npm'
 let tarball = tbIdx >= 0 ? path.resolve(argv[tbIdx + 1]) : ''
 if (!tarball) {
   console.log('[verify] 打包引擎分包…')
-  execFileSync(process.execPath, [path.join(HERE, 'pack-engine.mjs')], {
+  execFileSync(process.execPath, [path.join(HERE, 'pack.mjs')], {
     cwd: REPO_ROOT, stdio: 'inherit',
   })
   const pkgs = existsSync(OUT_DIR) ? readdirSync(OUT_DIR).filter((f) => f.endsWith('.tgz')) : []

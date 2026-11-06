@@ -25,11 +25,11 @@
 
 ## 项目简介
 
-EMR 文档编辑器引擎是一个面向医疗场景的电子病历文档编辑系统，提供从文档创建、结构化编辑、模板管理到质量控制的完整闭环。项目采用前后端分离架构：
+EMR 文档编辑器引擎是一个以**可嵌入编辑内核**为核心的电子病历文档系统，覆盖文档创建、结构化编辑、模板管理、质量控制与 AI 辅助的完整闭环。仓库采用“引擎包 + 示例应用 + 参考后端”的单仓结构：
 
-- **前端**：基于自研 HTML5 Canvas 渲染引擎，实现高性能文档编辑与 A4 真实排版。
-- **后端**：Spring Boot + MyBatis-Plus，提供 RESTful API、JWT 鉴权与 WebSocket 实时通信基础设施。
-- **框架 / 平台无关运行时**：编辑器引擎通过 `EditorHost` 能力接口（文本 / 字体 / 渲染表面 / 视口 / 输入 / 平台六元组）解耦宿主环境，可嵌入 React、Vue、Electron、Web Worker 等任意宿主，引擎源码零浏览器全局依赖。
+- **引擎包 `@emrde/document-engine`**：自研 HTML5 Canvas 排版 / 渲染内核，源码零浏览器全局依赖；通过 `EditorHost` 六元组（文本 / 字体 / 渲染表面 / 视口 / 输入 / 平台）注入宿主能力，可嵌入 React、Vue、Electron、Web Worker 或纯 Node。
+- **React 示例应用**：`frontend/` 中的完整编辑器外壳、工具栏、对话框、AI 助手与导出 UI，开发期按包名直接引用引擎源码。
+- **Spring Boot 参考后端**：`backend/` 提供 REST API、JWT 鉴权与 WebSocket 基础设施；前端演示/离线模式可使用内置 mock 数据。
 
 ## 在线体验
 
@@ -92,7 +92,7 @@ EMR 文档编辑器引擎是一个面向医疗场景的电子病历文档编辑�
 
 > 另见文末的 [规划中（Roadmap）](#规划中roadmap)，了解 PDF / DOCX 导出、HarfBuzz 塑形、协同编辑、审计日志等后续计划。
 
-## 近期更新（2026-10）
+## 近期更新（2026-11）
 
 - **AI 辅助落地**：文本润色/改写/扩写/精简/续写/摘要、智能填充与语义质控；建议只预览不自动落盘，应用走命令且可一次撤销；脱敏字段默认不外发
 - **AI 助手增强**：新增自定义指令、原文差异对比；抽取建议值可直接修正/全选并重新校验；语义质控按严重度筛选、点击定位会滚动到引文；关闭对话框后焦点回到画布；超时改由引擎结算
@@ -160,7 +160,7 @@ EMR 文档编辑器引擎是一个面向医疗场景的电子病历文档编辑�
 | 缓存 | Redis |
 | 接口文档 | Springdoc OpenAPI（Swagger） |
 | 数据库 | MySQL 8.0+（开发可用内置 H2 模式） |
-| 测试 | Vitest + Testing Library（215 个测试文件、约 2400 个用例；Playwright E2E 规划中） |
+| 测试 | Vitest + Testing Library（218 个测试文件、2432 个用例通过 / 1 跳过；Playwright E2E 规划中） |
 
 ## 快速开始
 
@@ -256,12 +256,14 @@ EMRDocumentEngine/
 │       │   ├── format/         # 格式刷等特性模块
 │       │   ├── evaluation/     # 控件计分
 │       │   ├── context/        # 右键上下文快照
+│       │   ├── ai/             # AI 辅助（Provider 注入 / 提示词 / 建议预览，引擎自身不触网）
 │       │   ├── i18n/           # 国际化
 │       │   └── __tests__/      # 引擎单元测试
 │       ├── src/platform/dom/   # 浏览器宿主实现（Canvas / 剪贴板 / IndexedDB）
 │       ├── src/platform/react/ # React 适配器（EditorProvider）
 │       ├── src/lib/            # 导出 / 打印 / 溯源特性层
-│       ├── package.json        # 分发 manifest（四个子路径入口）
+│       ├── scripts/            # 引擎自身工具（pack.mjs 打包 / verify.mjs 仓库外验证）
+│       ├── package.json        # 分发 manifest（四个子路径入口 + pack/verify 脚本）
 │       ├── vite.config.ts      # lib 构建（不压缩，IP-POLICY §5）
 │       └── tsconfig.json       # 声明构建
 ├── frontend/                   # 前端应用
@@ -277,6 +279,7 @@ EMRDocumentEngine/
 ├── output/                     # 项目文档（调研 / PRD / 架构 / UIUX / 规格）
 ├── knowledge/                  # 知识库
 ├── scripts/                    # 工程脚本（文件头 / 溯源 / 归档）
+│   └── hooks/pre-push          # Git hook 样本（push 后后台通知 GoCD 拉取）
 ├── docker-compose.yml          # Docker 编排配置
 ├── nginx.conf                  # Nginx 站点与反代配置
 ├── LICENSE                     # MPL-2.0 许可证

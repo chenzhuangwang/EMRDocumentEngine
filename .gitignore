@@ -6,7 +6,7 @@ frontend/.vite/
 
 # ===== 引擎分发包产物 (契约 §32) =====
 packages/emr-document-engine/dist/
-dist-packages/
+packages/emr-document-engine/dist-packages/
 
 # ===== Java / Maven =====
 target/

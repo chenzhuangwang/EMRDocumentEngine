@@ -2,18 +2,17 @@
 
 ===D:/czw/EMRDocumentEngine/===
 .gitattributes[FV4T]: F:强制所有文本以 LF 检出(* text=auto eol=lf)，保证跨平台字节一致 | R:- | A:- | S:AOCI 基线按原始字节比对；CRLF 重写会把整棵索引树判为 stale，故须锁定 LF
-.gitignore[FV4T]: F:声明不入库的构建产物(含引擎分包 dist 与 dist-packages tarball)、IDE/环境文件与 AOCI 宿主配置(.mcp.json) | R:code:.gitattributes | A:- | S:勿把 aoci.txt/.aoci 等认知资产加入忽略, 被忽略的会被 scan 静默跳过
+.gitignore[FV4T]: F:声明不入库的构建产物(引擎包内 dist 与 dist-packages tarball)、IDE/环境文件与 AOCI 宿主配置(.mcp.json) | R:code:.gitattributes | A:- | S:勿把 aoci.txt/.aoci 等认知资产加入忽略, 被忽略的会被 scan 静默跳过
 AGENTS.md[SZ5T]: F:AOCI 仓库认知的 Agent 指令区块(aoci:begin/end)，说明认知闭环、维护边界与最小入口 | R:code:aoci.txt | A:- | S:由 aoci init 生成维护；本区块不重建 Onboarding 流程，机器事实以 aoci_rules 与 Guide 为准
 IP-POLICY.md[SS6S]: F:声明知产防护四层(文件头/隐形溯源/归档+历史/许可)的真实能力边界与明确不做的事 | R:code:LICENSE,code:NOTICE | A:- | S:不做代码混淆/加密/遥测/渲染水印；零宽标识可被一次性剥离属已知取舍；不改变用户所见是硬约束
 LICENSE[SZ5M]: F:MPL-2.0 许可证全文，声明文件级 copyleft 及本项目不适用 Exhibit B | R:code:NOTICE,code:IP-POLICY.md | A:- | S:明确不适用 Exhibit B，故可与 GPL 等 Secondary License 组合；不得移除该声明
 NOTICE[SZ4T]: F:版权、双远程地址、许可证历史(MIT→MPL-2.0 更正记录)与第三方组件声明 | R:code:LICENSE,code:IP-POLICY.md | A:- | S:README 曾自 2026-07-17 误标 MIT；该表述非许可授予，以 MPL-2.0 为准
-README.en.md[SL4M]: F:README.md 的英文版, 内容与中文版对齐(含 packages/emr-document-engine 分包的架构图与目录树, 以及 AI 辅助/自定义指令/OpenAI 兼容配置) | R:code:README.md | A:- | S:须与 README.md 同步; AI: 自定义/可编辑/筛选/差异; 只预览、可撤销、密钥不入、脱敏不外发
-README.md[SG6M]: F:项目主文档: 定位、功能、架构(引擎物理分包的 packages/emr-document-engine 与 @emrde/document-engine 引用方式)、技术栈、API、数据库表、构建与贡献指南; 含 AI 辅助(文本动作/自定义指令/智能填充/语义质控、OpenAI 兼容端点与会话密钥) | R:code:README.en.md,code:LICENSE,code:.claude/AI_EDITOR_CONTRACT.md | A:- | S:许可证已由 MIT 更正为 MPL-2.0; OFD/CDA 已实现, PDF/DOCX 规划; 契约 32 章(§12.15 小节); 中英同步, 数字实测; AI 段不得写成自动改写或密钥内置; 新增自定义/可编辑抽取/筛选/差异
+README.en.md[SL4L]: F:README.md 的英文版, 与中文版同步: 单仓定位、架构图与目录树(含引擎包 scripts/)、AI 辅助与 OpenAI 兼容配置 | R:code:README.md | A:- | S:须与 README.md 同步且数字实测; AI 只预览/可撤销/密钥不入/脱敏不外发
+README.md[SG6L]: F:项目主文档: 单仓定位(引擎包 @emrde/document-engine / React 示例应用 / Spring Boot 参考后端)、功能、架构、技术栈、API、构建与贡献; 含 AI 辅助与引擎包脚本 | R:code:README.en.md,code:LICENSE,code:.claude/AI_EDITOR_CONTRACT.md | A:- | S:许可证 MPL-2.0; OFD/CDA 已实现, PDF/DOCX 规划; 中英同步, 数字实测; AI 段不得写成自动改写或密钥内置
 docker-compose.yml[OV5T]: F:四服务编排(mysql/redis/backend/nginx), 挂 schema.sql+seed.sql 初始化库, nginx 托管前端 dist | R:code:backend/Dockerfile,code:frontend/nginx.conf | A:- | S:mysql 仅空数据卷时执行初始化脚本
 nginx.conf[OV4T]: F:前端静态站点 + 反向代理: 静态回退 index.html, /api 与 /ws 代理到 backend:8080 | R:code:frontend/vite.config.ts | A:- | S:/api/ 与 /ws/ 代理到 backend:8080; 前端 try_files 回退 index.html
-package.json[FV4T]: F:仓库根工作区包: 版权/溯源/归档工具链脚本 + 引擎分包打包与验证入口(engine:pack / engine:verify), 无依赖 | R:code:scripts/pack-engine.mjs,code:scripts/verify-engine-package.mjs | A:- | S:根 package.json 只管工具链, 应用代码在 frontend/ 与 backend/
-pre-push[XV3T]: F:git 客户端 hook 样本: push 后台等待后 POST 请求通知 GoCD 拉取新代码 | R:code:knowledge/GoCD-安装配置指南.md | A:- | S:push 后后台通知 GoCD; 含硬编码服务器地址与本地文件写入
-.dockerignore[OV4T]: F:声明仓库根构建上下文下必须排除的内容(依赖树/构建产物/版本库/后端/知识库), 供 frontend/Dockerfile 使用 | R:code:frontend/Dockerfile | A:- | S:只在上下文放宽到仓库根后才生效; 不排除则宿主机 node_modules 与 .git 一并进上下文
+package.json[FV4T]: F:仓库根工作区包: 单仓 description + 版权/溯源/归档工具链脚本 + 引擎打包/验证别名(委托 packages/emr-document-engine 的 pack/verify), 无依赖 | R:code:packages/emr-document-engine/scripts/pack.mjs,code:packages/emr-document-engine/scripts/verify.mjs | A:- | S:只管工具链; 应用/引擎/后端分居 frontend/、packages/emr-document-engine/、backend/
+.dockerignore[OV4T]: F:声明仓库根构建上下文下必须排除的内容(依赖树/构建产物/版本库/后端/知识库/仓库脚本与引擎工具脚本), 供 frontend/Dockerfile 使用 | R:code:frontend/Dockerfile | A:- | S:只在上下文放宽到仓库根后才生效; 不排除则宿主机 node_modules 与 .git 一并进上下文
 
 ===D:/czw/EMRDocumentEngine/.claude/===
 AI_EDITOR_CONTRACT.md[SG9L]: F:引擎/前端的强制架构不变量与禁止状态(含 §12.15 AI 辅助边界/自定义指令/改写值重校验、§12.12 计算式、§12.13 留痕、§12.14 批注、§16.1 增量排版、§31.3.1 块级选择/表外光标/行尾光标、§31.10 分节符、§31.13.1 段落/cell 内联强制) | R:code:.claude/CLAUDE.md,code:README.md,code:knowledge/增量排版-设计方案.md,code:packages/emr-document-engine/src/engine/ai/AITypes.ts,code:packages/emr-document-engine/src/engine/ai/AIAssistant.ts | A:- | S:§12.15 AIProvider 是功能注入缝非 Host 第七元组; 引擎不触网/不读密钥/不存同意; 建议只预览, 应用经 runInMacro 一次撤销; 生成后文档变化一律 stale; 脱敏/公式/只读控件不外发; 换端点须重新同意; 自定义指令=用户意图非文档数据, 非空≤2000字, 触网前拒绝, 文档仍走 JSON 信封; 抽取建议值可改写, 应用重校验, 非法进 rejected; §12.14 批注不插 marker, 跨段同区经 W3; 整表/全文选择删块, Ctrl+A 先整表再全文; 行右侧点击=光标画行外、字入末格
@@ -96,7 +95,7 @@ Dockerfile[OV4T]: F:前端两阶段镜像: node20 构建 → nginx:alpine 托管
 index.html[EU4T]: F:前端 HTML 入口: 挂载 #root, 加载 /src/main.tsx, 预连 Google Fonts | R:code:frontend/src/main.tsx | A:- | S:含 <meta name="generator" content="EMRDocumentEngine"> 生成器标识
 nginx.conf[ON4T]: F:前端站点配置: SPA 回退 index.html, /api 与 /ws 反代后端 | R:code:frontend/Dockerfile | A:- | S:用 set $backend_host 变量形式 proxy_pass 使主机名请求期解析, 避免启动期 host not found 退出
 package-lock.json[FV3L]: F:前端依赖锁(npm lockfileVersion 3), 锁定全部传递依赖版本 | R:code:frontend/package.json | A:- | S:由 npm 生成, 勿手工编辑; Dockerfile 用 npm ci 依赖它
-package.json[FV5T]: F:前端清单: 脚本(dev/build=tsc --noEmit && vite build/test=vitest/pack:engine=调根脚本) 与依赖(React18/Vite/Zustand/Radix/KaTeX/Yjs) | R:code:frontend/package-lock.json,code:scripts/pack-engine.mjs | A:- | S:build 先跑 tsc --noEmit, 类型错误即构建失败; build:engine 已删除 —— 引擎构建配置随包搬进 packages/emr-document-engine
+package.json[FV5T]: F:前端示例应用清单: description=demo app、脚本(dev/build=tsc --noEmit && vite build/test=vitest/pack:engine=调引擎包内打包脚本)与依赖(React18/Vite/Zustand/Radix/KaTeX/Yjs) | R:code:frontend/package-lock.json,code:packages/emr-document-engine/scripts/pack.mjs | A:- | S:build 先跑 tsc --noEmit, 类型错误即构建失败; build:engine 已删除, 引擎构建配置随包搬进 packages/emr-document-engine
 postcss.config.js[FV3T]: F:PostCSS 管道: tailwindcss + autoprefixer | R:code:frontend/tailwind.config.ts | A:- | S:-
 tailwind.config.ts[FV5S]: F:Tailwind 配置: chrome/line 配色绑到 CSS 变量 rgb(var(--emr-*, <standard 原值>) / <alpha-value>) | R:code:frontend/src/platform/chrome/chromeTokens.ts | A:- | S:必须带第二参兜底(standard 原值), 否则 bootstrap 未跑到时 bg-chrome/80 会静默变不透明; h-toolbar 是工具栏行唯一高度来源, 调小会被横向滚动条挤破
 tsconfig.json[FV5T]: F:前端 TS 配置: strict + noUnusedLocals/Parameters, 路径别名 @/* → src/* 与 @emrde/document-engine(+/dom /react /export) → 包源码 | R:- | A:- | S:noUnusedLocals/noUnusedParameters 为真 —— 未使用的变量或参数会让 tsc 直接失败; 包源码在 frontend/ 外, react 与 fflate 须显式映到 node_modules 下的 @types(包名不含 types 字段), 否则全项目报 TS7016
@@ -206,7 +205,7 @@ api.ts[IN6S]: F:后端 API 客户端(axios): 请求带 Bearer token, 401 自动�
 index.ts[DD6S]: F:Zustand app 级状态: 引擎错误通知(带去重) + 用户 + 侧栏/主题 UI 状态; 不含编辑器事实 | R:code:frontend/src/services/api.ts,code:frontend/src/platform/chrome/chromeTheme.ts,code:packages/emr-document-engine/src/engine/state/EditorStore.ts | A:useEditorStore,useUserStore,useUIStore,EngineErrorNotice,SidebarTab | S:主题放这里而非 EditorStore(主页/对比页不挂 EditorProvider); 错误去重键优先 key+params, 用 message 会让切语言后同一条重新弹出; SidebarTab 单一定义, 加 tab 只改一处
 
 ===D:/czw/EMRDocumentEngine/knowledge/===
-GoCD-安装配置指南.md[SV4M]: F:GoCD CI/CD 安装配置指南: Server+Agent 架构、流水线配置与部署步骤 | R:code:knowledge/startup-guide.md | A:- | S:文档级操作指南, 与仓库实际流水线无自动校验; 改动基础设施后须人工核对本文
+GoCD-安装配置指南.md[SV4M]: F:GoCD CI/CD 安装配置指南: Server+Agent 架构、流水线配置、部署与 push 通知; 钩子脚本现位于 scripts/hooks/pre-push | R:code:knowledge/startup-guide.md,code:scripts/hooks/pre-push | A:- | S:文档级操作指南, 与仓库实际流水线无自动校验; 改动基础设施后须人工核对本文
 document-version-system-design.md[SB6M]: F:文档格式/版本/加载/迁移/序列化架构设计(Phase 1, 2026-08-27): 设计稿, 不写代码 | R:code:packages/emr-document-engine/src/engine/document/version/DocumentFormatVersion.ts,code:packages/emr-document-engine/src/engine/document/version/ModelUpgrader.ts,code:packages/emr-document-engine/src/engine/document/io/DocumentLoader.ts | A:- | S:设计阶段快照, 与现行实现可能已分叉 —— 引用前须对代码复核
 editor-page-structure.md[SU5M]: F:/editor/:id 页面结构分析(2026-07-31 快照): 路由、组件树、布局三列与文件清单 | R:code:frontend/src/pages/EditorPage.tsx | A:- | S:2026-09-16 仅复核属性面板同源 4 处, 正文其余条目未逐条复核(文中已标可疑项), 引用前须对代码复核
 integration-test-report-2026-08-03.md[SQ3S]: F:集成测试报告(2026-08-03, Round 8~10): 构建/类型/用例结果与覆盖范围 | R:- | A:- | S:2026-08-03 的历史快照, 模块数/包体/用例数不代表当前状态
@@ -268,19 +267,17 @@ apply-headers.mjs[XV4S]: F:批量写入 MPL-2.0 文件头: 支持 --dry-run 与 
 archive-snapshot.mjs[XV5S]: F:生成可独立验证的离线归档快照: repo.bundle + source.tar.gz + SHA256SUMS + MANIFEST | R:code:packages/emr-document-engine/src/lib/provenance.ts | A:- | S:输出目录在仓库内即硬拒绝(归档进仓库会被提交带走而失去证据意义)
 check-headers.mjs[XQ4T]: F:文件头校验 CI 门禁(只读): 范围内已跟踪文件缺 SPDX 哨兵则 exit 1 | R:code:scripts/headers.config.mjs,code:scripts/header-io.mjs | A:- | S:只读门禁; 与 apply-headers 共用配置与 IO, 校验范围=写入范围
 header-io.mjs[XV4S]: F:文件头工具链共享 IO: 文件枚举、EOL/BOM 探测、插入点与「已有头」判定 | R:code:scripts/headers.config.mjs | A:- | S:只前插不改既有字节(BOM/行尾原样保留); BOM 写成转义序列不写字面
-headers.config.mjs[FV5S]: F:文件头工具链唯一真源: HOLDER/YEAR/LICENSE_ID、幂等哨兵与许可证护栏 | R:code:scripts/apply-headers.mjs,code:scripts/check-headers.mjs,code:scripts/header-io.mjs | A:- | S:头工具链唯一真源(apply 与 check 共用); LICENSE_GUARD 不匹配时 apply 拒绝运行; 排除前缀含 packages/emr-document-engine/dist/(§32 构建产物)
+headers.config.mjs[FV5S]: F:文件头工具链唯一真源: HOLDER/YEAR/LICENSE_ID、幂等哨兵与许可证护栏 | R:code:scripts/apply-headers.mjs,code:scripts/check-headers.mjs,code:scripts/header-io.mjs | A:- | S:头工具链唯一真源(apply 与 check 共用); LICENSE_GUARD 不匹配时 apply 拒绝运行; 排除前缀含 packages/emr-document-engine/dist 与 dist-packages(§32 构建产物)
 retheme-chrome.mjs[XU3M]: F:中性色 Tailwind class → chrome token 的机械替换 codemod, 带 --dry 对账模式 | R:code:frontend/src/platform/chrome/chromeTokens.ts,code:frontend/src/index.css | A:- | S:对账是内建断言: 旧类归零且替换点数=匹配点数, 任一不成立即 exit 1
 verify-provenance.mjs[XS5M]: F:取证验证工具: 从导出件提取并解码溯源标识, 关联回仓库与提交, 支持 --selftest | R:code:packages/emr-document-engine/src/lib/provenance.ts | A:- | S:与 packages/emr-document-engine/src/lib/provenance.ts 各自实现同一编解码, 用同一可见 FIXTURE_BITS 钉住防漂移
-pack-engine.mjs[XV6S]: F:引擎分包打包: 构建 lib 产物 → 暂存 LICENSE/NOTICE → npm pack → 自检产物齐全且 .d.ts 零 @/ 别名 | R:code:scripts/verify-engine-package.mjs,code:packages/emr-document-engine/vite.config.ts,code:packages/emr-document-engine/package.json | A:- | S:LICENSE/NOTICE 在仓库根, pack 前暂存进包根、finally 必清(否则永久多两份副本); 构建期建 node_modules junction 借前端依赖用完即删; 产物声明残留 @/ 会让包外项目解析不了(§32.1 执行点)
-verify-engine-package.mjs[XV6S]: F:分包「能否被仓库外项目导入」的端到端证据: 解 tarball 到临时目录, 按真实 node_modules 布局跑消费脚本 | R:code:scripts/pack-engine.mjs,code:packages/emr-document-engine/package.json | A:- | S:临时目录必须放 os.tmpdir(), 出仓库后 Node 向上找不到本仓 node_modules, 依赖只能显式 symlink; 验的是包的 exports 映射而非仓库 alias; tar 只用相对名(GNU tar 视 D:\ 冒号为远程主机)
 
 ===D:/czw/EMRDocumentEngine/frontend/src/platform/chrome/===
 chromeTheme.ts[IU5S]: F:界面外壳(chrome)主题化: 4 预设 → 19 个 --emr-* CSS 变量 + color-scheme + data-theme | R:code:frontend/src/platform/chrome/chromeTokens.ts,code:packages/emr-document-engine/src/engine/state/EditorTheme.ts | A:applyChromeTheme,readStoredChromePreset,storeChromePreset,CHROME_PRESETS,CHROME_THEME_STORAGE_KEY,isThemePreset | S:与引擎 EditorTheme 两套并存不要合并; 变量名刻意与画布 8 变量不重名; 未知预设整体回落 standard
 chromeTokens.ts[CU6S]: F:chrome token 纯数据表: 4 预设 × 19 token, 值为 "R G B" 三元组 | R:code:frontend/src/platform/chrome/chromeTheme.ts,code:frontend/tailwind.config.ts | A:CHROME_TOKENS,CHROME_TOKEN_NAMES,chromeCssVar,STANDARD_CHROME_TOKENS,ChromeTokenSet,ChromeTokenName | S:存 RGB 三元组而非 hex, 否则 Tailwind 的 /<alpha-value> 透明度会静默失效; 本文件不得引入任何运行时 import(jiti 求值)
 
 ===D:/czw/EMRDocumentEngine/packages/emr-document-engine/===
-README.md[SZ6M]: F:@emrde/document-engine 分发包说明: 定位、四个子路径的 DOM 依赖矩阵、Node 与 React 两种用法示例, 并指向仓库内完整集成指南 | R:code:packages/emr-document-engine/package.json,code:knowledge/引擎集成指南/zh-CN/README.md | A:- | S:子路径表里「能否在无 DOM 环境导入」是分发契约的一部分, 改 exports 必须同步改表; React 是可选 peer; 本 README 随 tarball 分发, 引用的仓库内教程路径对包消费方不可达
-package.json[FV8M]: F:引擎分包清单: name @emrde/document-engine, 四子路径 exports(./、./dom、./react、./export) 各带 types/import/require, fflate 为 dependency、react/react-dom 为可选 peer | R:code:packages/emr-document-engine/vite.config.ts,code:packages/emr-document-engine/tsconfig.json | A:- | S:types 路径必须与 tsconfig 的 rootDir=src 下声明树镜像一致, 写错则消费方拿到 any 且不报错; 包根不得装 node_modules(契约 §32.6)
+README.md[SZ6S]: F:@emrde/document-engine 分发包说明: 定位、四子路径 DOM 依赖矩阵、Node/React/Vue 用法、AI Provider 注入、包内 pack/verify 打包自验, 并指向集成指南 | R:code:packages/emr-document-engine/package.json,code:knowledge/引擎集成指南/zh-CN/README.md,code:packages/emr-document-engine/scripts/pack.mjs | A:- | S:子路径表是分发契约, 改 exports 必须同步; React 可选 peer; 本 README 随 tarball 分发, 仓库内教程路径对包消费方不可达
+package.json[FV8T]: F:引擎分包清单: name @emrde/document-engine, 四子路径 exports(./、./dom、./react、./export), fflate dependency、react 可选 peer; scripts pack/verify 在包内; description 含 AI | R:code:packages/emr-document-engine/vite.config.ts,code:packages/emr-document-engine/tsconfig.json,code:packages/emr-document-engine/scripts/pack.mjs | A:- | S:types 路径必须与 tsconfig 的 rootDir=src 声明树镜像一致, 写错则消费方拿到 any 且不报错; 包根不得装 node_modules(契约 §32.6)
 tsconfig.json[FV5T]: F:引擎分包的声明产物配置: 四个公共子树为 rootDir, 只出 .d.ts 到 dist/types | R:code:packages/emr-document-engine/vite.config.ts | A:- | S:react/fflate 的 paths 指向 frontend/node_modules —— 仓库不发 npm workspaces 只有一份依赖树; include 只列四个公共子树, 测试排除在外; 借用前端依赖使包根保持干净(§32)
 vite.config.ts[FV6T]: F:引擎分包 lib 构建: 四入口(index/dom/react/export)→ ES+CJS, 不 minify 不 mangle 不出 sourcemap | R:code:packages/emr-document-engine/tsconfig.json,code:packages/emr-document-engine/package.json | A:- | S:不 minify/mangle 与不出 sourcemap 是 IP-POLICY §5 硬要求(分发须是可读 Source Code Form); react/react-dom/fflate 一律 external 免消费方拿到第二份实例; 不设 @ 别名(§32.1)
 
@@ -522,10 +519,10 @@ EditorProvider.tsx[IU7M]: F:React ↔ 引擎通用适配器(契约 §10/§32): E
 index.ts[EG4T]: F:React 适配器出口(分包 ./react 子路径入口): 转出 EditorProvider / context / 四个 hook | R:code:packages/emr-document-engine/src/platform/react/EditorProvider.tsx | A:EditorProvider,EditorContext,useEditor,useEditorRef,useEditorReady,useEditorStoreSnapshot | S:React 是这一层的 peer dependency; 引擎核心(./)与宿主实现(./dom)均不含 React(§32.4)
 
 ===D:/czw/EMRDocumentEngine/knowledge/引擎集成指南/en-US/===
-integration-into-external-project.md[SG6L]: F:zh-CN 版集成指南的英文版: 四类宿主(React/Vue/原生JS/纯 Node)接入、导出、主题、i18n、AI 辅助(Provider 注入/门面 API/自定义指令/可编辑抽取/边界)、许可与排错表, 并含 §10.1 计算式与 §10.2 AI | R:code:knowledge/引擎集成指南/zh-CN/集成到外部项目.md | A:- | S:须与 zh-CN 同步; 两条手工接线(滚动同步无默认实现、子 effect 早于父)是 silently-dead 约束, 不得删; §10.1 纯净性=契约 §12.12.2; §10.2 不触网、自定义/改写值重校验、密钥不入产物
+integration-into-external-project.md[SG6L]: F:zh-CN 版集成指南的英文版: 四类宿主接入、导出、主题、i18n、AI 辅助(Provider 注入/门面 API/自定义指令/可编辑抽取/边界)、许可与排错表, 含 §10.1 计算式与 §10.2 AI | R:code:knowledge/引擎集成指南/zh-CN/集成到外部项目.md | A:- | S:与 zh-CN 同步; 两条手工接线(滚动同步无默认、子 effect 早于父)是 silently-dead 约束, 不得删; §10.1 纯净性=契约 §12.12.2; §10.2 不触网、改写重校验、密钥不入产物; 产物在包内 dist-packages
 
 ===D:/czw/EMRDocumentEngine/knowledge/引擎集成指南/zh-CN/===
-集成到外部项目.md[SG6L]: F:引擎分包的完整集成教程: React(官方适配器)、Vue/原生 JS(手工接线)、纯 Node, 含模型速查/模式/API 速查/排错表、§10.1 计算式与 §10.2 AI 辅助(Provider 注入/门面 API/自定义指令/可编辑抽取/边界) | R:code:knowledge/引擎集成指南/en-US/integration-into-external-project.md,code:packages/emr-document-engine/README.md | A:- | S:示例已对真实 API 验证; 手动接线三条是易默会的假前提, 不得删; §10.1 求值器不触宿主全局、只调已注册纯函数; §10.2 不触网、自定义/改写值重校验、密钥不入产物
+集成到外部项目.md[SG6L]: F:引擎分包的完整集成教程: React(官方适配器)、Vue/原生 JS(手工接线)、纯 Node, 含模型速查/模式/API 速查/排错表、§10.1 计算式与 §10.2 AI 辅助(Provider 注入/门面 API/自定义指令/可编辑抽取/边界) | R:code:knowledge/引擎集成指南/en-US/integration-into-external-project.md,code:packages/emr-document-engine/README.md | A:- | S:示例已对真实 API 验证; 手动接线三条是易默会的假前提, 不得删; §10.1 求值器不触宿主全局、只调已注册纯函数; §10.2 不触网、改写重校验、密钥不入产物; 产物在包内 dist-packages
 
 ===D:/czw/EMRDocumentEngine/knowledge/引擎集成指南/===
 指南总览.md[SG4T]: F:「引擎开发指南」目录总览: 说清引擎可被任意项目导入, 并登记本目录名项指南(中英两版链接)与新增约定 | R:code:knowledge/引擎集成指南/zh-CN/集成到外部项目.md | A:- | S:新增指南按 <语言>/<指南名>.md 追加并登记; 文件名写清主题不用 README(同名难辨)
@@ -554,4 +551,11 @@ AIAssistant.ts[AA8L]: F:AI 辅助编排: 文本建议(流式/非流式/自定义
 AIContext.ts[DA8L]: F:AI 只读上下文投影: 选区捕获/区域与纯文本守卫/脱敏与待删修订过滤/正文 W3 投影/字段规格与排除清单 | R:code:packages/emr-document-engine/src/engine/document/selection/SelectionCollector.ts,code:packages/emr-document-engine/src/engine/document/control/ControlProjection.ts,code:packages/emr-document-engine/src/engine/state/CaretScope.ts,code:packages/emr-document-engine/src/engine/ai/AITypes.ts | A:captureTextContext,revalidateTextRange,buildExtractionInput,buildBodyText | S:偏移用 paragraphTextLength(非文本计1), 不是纯文本长度; 非文本内联/跨容器/跨块/全文/整表/待删修订一律拒绝; 脱敏值用占位符; 待删修订文字不上屏也不外发; 只读/不可编辑/公式/撞键控件进入 excluded
 AIPrompts.ts[DA7S]: F:AI 提示词组装: JSON 数据信封、按语言包取动作指令(含自定义)、字段清单(不含 current)、抽取/审阅模板 | R:code:packages/emr-document-engine/src/engine/i18n/index.ts,code:packages/emr-document-engine/src/engine/ai/AIContext.ts,code:packages/emr-document-engine/src/engine/ai/AITypes.ts | A:buildTextPrompt,buildExtractionPrompt,buildReviewPrompt | S:文档数据一律 JSON.stringify 进信封, 关闭标签/引号注入面; 提示词存 i18n ai.prompt.*; 自定义指令是用户输入, 不包进文档数据; 字段清单不发 current; 多选/DT 格式写明
 AITypes.ts[CA7M]: F:AI 公共类型: AIProvider/动作(含自定义)/区域/建议/抽取/改写值/审阅/可判别错误结果 | R:code:packages/emr-document-engine/src/engine/ai/AIAssistant.ts,code:packages/emr-document-engine/src/engine/ai/AIContext.ts,code:packages/emr-document-engine/src/engine/index.ts | A:- | S:AIProvider 只出接口, 网络实现属宿主; AIResult 判别联合, 预期状态不抛异常; AIFieldOverrides 只走 apply 重校验; AbortSignal/timeout 是引擎侧; 类型从 barrel 出
+
+===D:/czw/EMRDocumentEngine/scripts/hooks/===
+pre-push[XV3T]: F:git 客户端 hook 样本: push 后台等待后 POST 请求通知 GoCD 拉取新代码 | R:code:knowledge/GoCD-安装配置指南.md | A:- | S:push 后后台通知 GoCD; 含硬编码服务器地址与本地文件写入
+
+===D:/czw/EMRDocumentEngine/packages/emr-document-engine/scripts/===
+pack.mjs[XV6S]: F:引擎分包打包: 构建 lib 产物 → 暂存 LICENSE/NOTICE → npm pack 到包内 dist-packages → 自检产物齐全且 .d.ts 零 @/ 别名 | R:code:packages/emr-document-engine/scripts/verify.mjs,code:packages/emr-document-engine/vite.config.ts,code:packages/emr-document-engine/package.json | A:- | S:LICENSE/NOTICE 在仓库根, pack 前暂存进包根、finally 必清(否则永久多两份副本); 构建期建 node_modules junction 借前端依赖用完即删; 产物声明残留 @/ 会让包外项目解析不了(§32.1 执行点)
+verify.mjs[XV6S]: F:分包「能否被仓库外项目导入」的端到端证据: 解 tarball 到临时目录, 按真实 node_modules 布局跑消费脚本; tarball 默认取包内 dist-packages | R:code:packages/emr-document-engine/scripts/pack.mjs,code:packages/emr-document-engine/package.json | A:- | S:临时目录必须放 os.tmpdir(), 出仓库后 Node 向上找不到本仓 node_modules, 依赖只能显式 symlink; 验的是包的 exports 映射而非仓库 alias; tar 只用相对名(GNU tar 视 D:\ 冒号为远程主机)
 

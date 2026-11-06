@@ -2,11 +2,15 @@
   "name": "@emrde/document-engine",
   "version": "21.0.0",
   "private": true,
-  "description": "EMR 电子病历文档引擎 —— 框架与平台无关的文档编辑内核 (可嵌入 React / Vue / Electron / Web Worker)",
+  "description": "EMR 电子病历文档引擎 —— 框架与平台无关的文档编辑内核 (可嵌入 React / Vue / Electron / Web Worker; 含 AI 辅助)",
   "license": "MPL-2.0",
   "author": "陈庄旺 <1665527118@qq.com>",
   "type": "module",
   "sideEffects": false,
+  "scripts": {
+    "pack": "node scripts/pack.mjs",
+    "verify": "node scripts/verify.mjs"
+  },
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/types/engine/index.d.ts",
@@ -60,6 +64,8 @@
     "editor",
     "canvas",
     "framework-agnostic",
+    "ai",
+    "medical-record",
     "电子病历"
   ]
 }

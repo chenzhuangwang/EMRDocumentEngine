@@ -5,9 +5,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
 // ============================================================
-// pack-engine.mjs — 把引擎分发包打成可安装的 tarball (契约 §32)
+// pack.mjs — 把引擎分发包打成可安装的 tarball (契约 §32)
 //
-// 包根就是源码所在目录 packages/emr-document-engine (2026-10 物理剥离后),
+// 包根就是本脚本的上一级 packages/emr-document-engine (2026-10 物理剥离后),
 // LICENSE / NOTICE 在仓库根 —— npm pack 只收包根之内的文件, 所以先暂存两份
 // 进来, 打完再清掉。这样包根平时保持干净, tarball 里许可证又是齐的。
 //
@@ -15,9 +15,9 @@
 // 借 —— 仓库刻意不发 npm workspaces, 只有一份依赖树; 见下 binJs 的说明。
 //
 // 用法:
-//   node scripts/pack-engine.mjs                  # 输出到 dist-packages/
-//   node scripts/pack-engine.mjs --out D:/somewhere
-//   node scripts/pack-engine.mjs --skip-build     # 复用已有 dist
+//   node packages/emr-document-engine/scripts/pack.mjs   # 输出到包内 dist-packages/
+//   node packages/emr-document-engine/scripts/pack.mjs --out D:/somewhere
+//   node packages/emr-document-engine/scripts/pack.mjs --skip-build  # 复用已有 dist
 // ============================================================
 
 import { execFileSync } from 'node:child_process'
@@ -27,15 +27,15 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
-const REPO_ROOT = path.resolve(HERE, '..')
-const FRONTEND = path.join(REPO_ROOT, 'frontend')
 /** 包根 = 引擎源码所在目录 (契约 §32: 源码、manifest、构建配置同处一根) */
-const PKG_DIR = path.join(REPO_ROOT, 'packages', 'emr-document-engine')
+const PKG_DIR = path.resolve(HERE, '..')
+const REPO_ROOT = path.resolve(PKG_DIR, '..', '..')
+const FRONTEND = path.join(REPO_ROOT, 'frontend')
 
 const argv = process.argv.slice(2)
 const SKIP_BUILD = argv.includes('--skip-build')
 const outIdx = argv.indexOf('--out')
-const OUT_DIR = path.resolve(outIdx >= 0 ? argv[outIdx + 1] : path.join(REPO_ROOT, 'dist-packages'))
+const OUT_DIR = path.resolve(outIdx >= 0 ? argv[outIdx + 1] : path.join(PKG_DIR, 'dist-packages'))
 
 /** npm 在 Windows 上是 npm.cmd, Node 20 起 spawnSync 直接执行 .cmd 会 EINVAL,
  *  故 npm 走 shell; vite/tsc 则直接调它们的 JS 入口, 完全绕开 npm 与 .cmd。 */
@@ -177,4 +177,4 @@ if (aliasHits.length) {
 console.log('[pack-engine] 产物声明零 @/ 别名说明符 OK (契约 §32.1)')
 
 console.log(`[pack-engine] tarball → ${tarball}`)
-console.log('[pack-engine] 下一步: node scripts/verify-engine-package.mjs 做真实安装验证')
+console.log('[pack-engine] 下一步: node packages/emr-document-engine/scripts/verify.mjs 做真实安装验证')

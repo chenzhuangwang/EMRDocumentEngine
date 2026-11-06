@@ -49,10 +49,10 @@ git clone <engine-repo>
 cd <engine-repo>
 npm --prefix frontend install      # install the frontend dependency tree first
                                    # (this repo deliberately ships no npm workspaces — one tree only)
-npm run engine:pack                # artifact: dist-packages/emrde-document-engine-<version>.tgz
+npm run engine:pack                # artifact: packages/emr-document-engine/dist-packages/emrde-document-engine-<version>.tgz
 ```
 
-**B. Use an existing tarball:** `dist-packages/*.tgz` (if one has already been built).
+**B. Use an existing tarball:** `packages/emr-document-engine/dist-packages/*.tgz` (if one has already been built).
 
 To first prove "the package can be imported by a project OUTSIDE this repo", run:
 
