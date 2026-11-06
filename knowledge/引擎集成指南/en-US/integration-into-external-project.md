@@ -549,6 +549,77 @@ Four things you must know:
 
 ---
 
+### 10.2 AI assistance (host-injected Provider)
+
+The engine **performs no network I/O, reads no credentials and stores no consent**
+(contract §12.15). AI capability enters through a host-implemented `AIProvider`; the
+engine assembles context/prompts, validates model output, and writes only after the
+user previews and applies it.
+
+```ts
+import type { AIProvider, AICompletionRequest, AICompletionResult } from '@emrde/document-engine'
+
+const provider: AIProvider = {
+  info: () => ({
+    id: `openai-compatible:${new URL(endpoint).host}:${model}`, // destination is part of the identity
+    label: `OpenAI-compatible (${model})`,
+    network: true,                 // content leaves this process — declare it truthfully
+    capabilities: ['text', 'extract', 'review'],
+    endpoint,                      // safe to disclose; never put the key here
+  }),
+  async complete(req: AICompletionRequest): Promise<AICompletionResult> {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.prompt }],
+      }),
+      signal: req.signal,          // the engine cancels on new request / setDocument / destroy / timeout
+    })
+    if (!res.ok) throw new Error(`AI HTTP ${res.status}`)
+    const data = await res.json()
+    return { text: data.choices[0].message.content }
+  },
+  // stream?(req) is optional; with it, text actions stream, otherwise they fall back to complete
+}
+
+editor.setAIProvider(provider)
+```
+
+Facade API (all return the discriminated `AIResult`; expected states are not thrown):
+
+```ts
+editor.previewAITextAction('polish')               // read-only: the source/region that will be sent
+await editor.runAITextAction('rewrite')            // non-streaming suggestion
+await editor.streamAITextAction('continue', (delta, acc) => { /* preview */ })
+editor.applyAITextSuggestion(suggestion)           // one macro = one undo unit
+editor.cancelAI()                                  // idempotent; timeouts settle too
+await editor.extractAIFields({ overwriteFilled: false })
+editor.applyAIFieldExtraction(extraction, ['key1', 'key2'])
+await editor.reviewAIQuality()                     // read-only suggestions
+editor.getAIProviderInfo()                         // metadata only; never the provider or its key
+```
+
+Boundaries the host must know:
+
+- **Suggestions never auto-apply.** Before applying text, the engine re-checks the
+  document id, the range text, the container and non-text inline nodes; if the document
+  changed it returns `stale_range`. A suggestion may be applied only once.
+- **Masked fields are not sent by default** (`ElementMeta.privacy.enabled`), and the
+  field schema carries no current values. Read-only / `editable:false` /
+  formula-derived / duplicate-key controls are excluded from extraction and reported in
+  `excluded`.
+- **Newlines are soft line breaks** (the Shift+Enter path), not paragraph splits.
+- **Single-flight:** one AI request per Editor; a new request / `setDocument` /
+  `destroy` cancels the old one. The engine does not retry (a retry would send the same
+  record again).
+- **Never put the key in a build-time variable:** frontend `VITE_*` values are inlined
+  into the public bundle. Use a same-origin proxy, or let the user enter a key at
+  runtime for the session (see `frontend/src/platform/ai/sessionKey.ts` in this repo).
+
+---
+
 ## 11. License and forensic provenance
 
 The engine is distributed under **MPL-2.0**, in **readable Source Code Form** (no

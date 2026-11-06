@@ -344,3 +344,40 @@ export type { PageEntry } from './layout/page/PageStartTable'
 // ---- TASK-511: BookmarkRenderer ----
 export { BookmarkRenderer } from './render/BookmarkRenderer'
 export type { ResolvedReference } from './render/BookmarkRenderer'
+
+// ---- AI 辅助 (契约 §12.15) ----
+// Provider 是宿主注入的接口; 引擎只编排与校验, 不触网 (§28)。
+export { AI_COMMAND_AUTHOR } from './ai/AIAssistant'
+export type {
+  AIAction,
+  AIAvailability,
+  AICompletionRequest,
+  AICompletionResult,
+  AIErrorReason,
+  AIExcludedField,
+  AIExclusionReason,
+  AIExtractOptions,
+  AIFieldApplyResult,
+  AIFieldExtraction,
+  AIFieldProposal,
+  AIFieldProposalStatus,
+  AIFieldSpec,
+  AIProvider,
+  AIProviderCapability,
+  AIProviderInfo,
+  AIQualityIssue,
+  AIQualityReview,
+  AIQualitySeverity,
+  AIResult,
+  AIReviewOptions,
+  AITextAction,
+  AITextApplyResult,
+  AITextPoint,
+  AITextPreview,
+  AITextRange,
+  AITextRegion,
+  AITextRunOptions,
+  AITextSuggestion,
+  AIUnavailableReason,
+  AIUsage,
+} from './ai/AITypes'

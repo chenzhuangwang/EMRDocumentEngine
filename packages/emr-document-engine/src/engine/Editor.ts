@@ -112,6 +112,12 @@ import { ComputedValues } from './evaluation/ComputedValues'
 import type { CalcFunction, CalcResult } from './evaluation/ExpressionEngine'
 import { validateControlValue, isControlValueEmpty } from './document/control/ControlValue'
 import type { ControlValueValidationResult, ControlValuePermissions } from './document/control/ControlValue'
+import { AIAssistant } from './ai/AIAssistant'
+import type {
+  AIAction, AIAvailability, AIExtractOptions, AIFieldApplyResult, AIFieldExtraction,
+  AIProvider, AIQualityReview, AIResult, AIReviewOptions,
+  AITextAction, AITextApplyResult, AITextPreview, AITextRunOptions, AITextSuggestion,
+} from './ai/AITypes'
 
 /**
  * 比较两份 DocumentMetadata 是否语义相等 (键序无关; keywords 数组有序)。
@@ -219,6 +225,8 @@ export class Editor {
   private keyboardHandler: KeyboardHandler
   private mouseHandler: MouseHandler
   private formatPainter: FormatPainter
+  /** AI 辅助编排 (契约 §12.15) —— provider 由宿主注入, 建议经命令落盘 */
+  private readonly ai: AIAssistant
   private clipboard: ClipboardManager
   private findReplace: FindReplaceEngine
   private autoSave: AutoSaveManager
@@ -351,6 +359,7 @@ export class Editor {
     this.keyboardHandler = new KeyboardHandler(this, host)
     this.mouseHandler = new MouseHandler(this, host, this.measurer)
     this.formatPainter = new FormatPainter(this, host)
+    this.ai = new AIAssistant(this)
     this.clipboard = new ClipboardManager(host.platform.clipboard)
     this.findReplace = new FindReplaceEngine()
     this.autoSave = new AutoSaveManager(doc.id, doc.title || locale.t('doc.untitled'), () => this.getSerializedDocument(), host.platform.storage)
@@ -1547,7 +1556,11 @@ export class Editor {
    */
   setBoundValues(
     obj: Readonly<Record<string, ControlValue | undefined>>,
-    opts?: { keyOf?: (element: ElementMeta | undefined) => string | undefined },
+    opts?: {
+      keyOf?: (element: ElementMeta | undefined) => string | undefined
+      /** 命令作者标记 —— AI 建议采纳用 'ai-assistant', 缺省 'user' (不影响撤销/合并语义) */
+      author?: string
+    },
   ): BoundValuesWriteResult {
     const projection = this.getBoundValues({ keyOf: opts?.keyOf })
 
@@ -1580,7 +1593,7 @@ export class Editor {
       return { applied: [], rejected: [], ambiguous, unmatched }
     }
 
-    const cmd = new SetBoundValuesCommand(generateCommandId(), Date.now(), 'user', entries)
+    const cmd = new SetBoundValuesCommand(generateCommandId(), Date.now(), opts?.author ?? 'user', entries)
     this.execCommand(cmd)
     return {
       applied: [...cmd.applied],
@@ -2280,6 +2293,9 @@ export class Editor {
     const loadResult = loaded.value.result
 
     this.doc = doc
+    // 旧文档的在途 AI 请求必须取消: 迟到的响应不得落到新文档上 (documentId +
+    // stale guard 是第二道防线, 但取消是第一道)。
+    this.ai.cancel()
     // EditorStore.document 是 canonical DocumentTree 的**引用视图** (契约 §7.2):
     // 唯一写入方就是这里 — 换文档时必须替换引用, 否则 UI 侧读到上一份文档。
     this.store.setDocument(doc)
@@ -4311,7 +4327,85 @@ export class Editor {
     return this.pluginManager.getToolbarActions()
   }
 
+  // ---- AI 辅助 (契约 §12.15) ----
+
+  /**
+   * 注入/替换 AI Provider (功能级注入缝, 与 setDictionaries 同模式)。
+   *
+   * Provider 属于宿主 (平台实现), 引擎自身不触网 (§28); 传 null 显式关闭。
+   * 与码表一样是 runtime-only: setDocument 换文档不会重置它。
+   */
+  setAIProvider(provider: AIProvider | null): void { this.ai.setProvider(provider) }
+  /** 可披露的 Provider 元信息 (不含 Provider 对象与密钥) */
+  getAIProviderInfo(): import('./ai/AITypes').AIProviderInfo | null { return this.ai.getProviderInfo() }
+
+  /** 当前动作的可用性 (Provider / 能力 / 模式) —— UI 禁用判据 */
+  getAIAvailability(action: AIAction): AIAvailability { return this.ai.availability(action) }
+
+  /** 文本建议 (非流式) */
+  runAITextAction(action: AITextAction, opts?: AITextRunOptions): Promise<AIResult<AITextSuggestion>> {
+    return this.ai.runTextAction(action, opts)
+  }
+
+  /** 生成前预览将发送的源文本 (只读) */
+  previewAITextAction(action: AITextAction, opts?: AITextRunOptions): AIResult<AITextPreview> {
+    return this.ai.previewTextAction(action, opts)
+  }
+
+  /** 文本建议 (流式; Provider 无 stream 时自动退回非流式) */
+  streamAITextAction(
+    action: AITextAction,
+    onDelta: (delta: string, accumulated: string) => void,
+    opts?: AITextRunOptions,
+  ): Promise<AIResult<AITextSuggestion>> {
+    return this.ai.streamTextAction(action, onDelta, opts)
+  }
+
+  /** 应用文本建议 (一次 macro = 一个撤销单元; 现场变化返回 stale_range) */
+  applyAITextSuggestion(
+    suggestion: AITextSuggestion,
+    replacementOverride?: string,
+  ): AIResult<AITextApplyResult> {
+    return this.ai.applyTextSuggestion(suggestion, replacementOverride)
+  }
+
+  /** 取消当前 AI 请求 (幂等) */
+  cancelAI(): void { this.ai.cancel() }
+
+  /** 字段抽取 (只生成建议, 不写文档) */
+  extractAIFields(opts?: AIExtractOptions): Promise<AIResult<AIFieldExtraction>> {
+    return this.ai.extractFields(opts)
+  }
+
+  /** 应用字段抽取结果 (经既有 setBoundValues, 一个撤销单元) */
+  applyAIFieldExtraction(
+    extraction: AIFieldExtraction,
+    keys?: readonly string[],
+  ): AIResult<AIFieldApplyResult> {
+    return this.ai.applyFieldExtraction(extraction, keys)
+  }
+
+  /** 语义质控审阅 (只读建议, 不写文档) */
+  reviewAIQuality(opts?: AIReviewOptions): Promise<AIResult<AIQualityReview>> {
+    return this.ai.reviewQuality(opts)
+  }
+
+  /**
+   * 事务边界 (CommandManager RULE 11) —— 供需要"多条命令 = 一个撤销单元"的
+   * 功能模块使用。用回调而不是暴露 begin/end: 调用方无法忘记 end, 也不会
+   * 把后续无关命令吞进未闭合的事务。
+   */
+  runInMacro<T>(fn: () => T): T {
+    this.commandManager.beginMacro()
+    try {
+      return fn()
+    } finally {
+      this.commandManager.endMacro()
+    }
+  }
+
   destroy(): void {
+    this.ai.destroy()
     this.listeners = []
     this.detachContainer()
     this.detachGlobal()
@@ -4422,8 +4516,29 @@ export interface IEditor {
   }): BoundValues
   setBoundValues(
     obj: Readonly<Record<string, ControlValue | undefined>>,
-    opts?: { keyOf?: (element: ElementMeta | undefined) => string | undefined },
+    opts?: {
+      keyOf?: (element: ElementMeta | undefined) => string | undefined
+      author?: string
+    },
   ): BoundValuesWriteResult
+  // ---- AI 辅助 (契约 §12.15) ----
+  setAIProvider(provider: AIProvider | null): void
+  getAIProviderInfo(): import('./ai/AITypes').AIProviderInfo | null
+  getAIAvailability(action: AIAction): AIAvailability
+  runAITextAction(action: AITextAction, opts?: AITextRunOptions): Promise<AIResult<AITextSuggestion>>
+  previewAITextAction(action: AITextAction, opts?: AITextRunOptions): AIResult<AITextPreview>
+  streamAITextAction(
+    action: AITextAction,
+    onDelta: (delta: string, accumulated: string) => void,
+    opts?: AITextRunOptions,
+  ): Promise<AIResult<AITextSuggestion>>
+  applyAITextSuggestion(suggestion: AITextSuggestion, replacementOverride?: string): AIResult<AITextApplyResult>
+  cancelAI(): void
+  extractAIFields(opts?: AIExtractOptions): Promise<AIResult<AIFieldExtraction>>
+  applyAIFieldExtraction(extraction: AIFieldExtraction, keys?: readonly string[]): AIResult<AIFieldApplyResult>
+  reviewAIQuality(opts?: AIReviewOptions): Promise<AIResult<AIQualityReview>>
+  // ---- 事务边界 ----
+  runInMacro<T>(fn: () => T): T
   validateRequired(): CompletenessResult
   getElement(nodeId: string): ElementMeta | undefined
   computeControlScore(): ScoreResult

@@ -12,15 +12,17 @@
 //
 //   themePreset  ← useUIStore.themePreset   (应用级 UI 状态, §7.1)
 //   dictionaries ← createDictionaryStore()  (platform/data 的医疗码表目录)
+//   aiProvider   ← createConfiguredAIProvider()  (platform/ai 的 OpenAI 兼容 Provider)
 //
-// 分包不知道 useUIStore, 也不知道医疗字典 —— 这两个绑定只属于本应用。
+// 分包不知道 useUIStore, 也不知道医疗字典 / AI 端点 —— 这些绑定只属于本应用。
 // 不再是「第二套 Provider 实现」: 创建 Editor 的全部逻辑都在 platform/react,
 // 这里只喂参数并原样 re-export hook, 既有引用点不改。
 // ============================================================
 
-import { useRef, type ReactNode } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { EditorProvider as ReactEditorProvider } from '@emrde/document-engine/react'
 import { createDictionaryStore } from '@/platform/data/dictionaryStore'
+import { createConfiguredAIProvider } from '@/platform/ai'
 import { useUIStore } from '@/store'
 import type { DocumentTree } from '@emrde/document-engine'
 
@@ -51,12 +53,17 @@ export function EditorProvider({ children, containerRef, document }: EditorProvi
   const dictionariesRef = useRef<ReturnType<typeof createDictionaryStore> | null>(null)
   if (dictionariesRef.current === null) dictionariesRef.current = createDictionaryStore()
 
+  // AI Provider 按环境变量构造一次 (VITE_AI_*); 未配置为 null。
+  // 必须稳定引用 —— 每次渲染重建会让适配器重新注入并取消在途请求。
+  const aiProvider = useMemo(() => createConfiguredAIProvider(), [])
+
   return (
     <ReactEditorProvider
       containerRef={containerRef}
       document={document}
       themePreset={themePreset}
       dictionaries={dictionariesRef.current}
+      aiProvider={aiProvider}
     >
       {children}
     </ReactEditorProvider>

@@ -1525,6 +1525,7 @@ Examples:
 - watermark
 - export
 - printing
+- AI assistance (text actions / structured extraction / semantic review; §12.15)
 
 Do not add unrelated feature-specific logic to:
 
@@ -3389,6 +3390,226 @@ Document format
     (no marker node). The format version therefore does NOT bump.
 
 ============================================================
+12.15 AI ASSISTANCE BOUNDARY
+============================================================
+
+AI assistance (text actions, structured-field extraction, semantic
+review) is a FEATURE (per §12), not a new core subsystem. Its home is
+`engine/ai/`; it MUST NOT be absorbed into Editor.ts, DocumentModel,
+LayoutEngine or the renderer (§11).
+
+The engine NEVER talks to a model service itself.
+
+    AIProvider is an ENGINE-DEFINED INTERFACE, injected per Editor:
+
+        editor.setAIProvider(provider | null)
+
+    - It is a FEATURE-SEAM injection, the same pattern as
+      `setDictionaries` (§12.6.4), NOT a seventh EditorHost capability.
+      The EditorHost six-tuple (§27.1) stays unchanged.
+      EXPLICIT §27 EXCEPTION (§23): §27 says platform capabilities enter
+      through Host interfaces. AIProvider is deliberately NOT a Host:
+      the engine never performs the I/O (no fetch/XHR/WebSocket/
+      EventSource reference exists in engine source), and the provider
+      is a host-supplied interface object, not an engine platform
+      primitive. `getAIProviderInfo()` exposes only metadata; the
+      provider object itself (and any credential it holds) is never
+      returned to the UI/SDK. §27.1 records the cross-reference.
+    - The engine MUST NOT reference fetch / XMLHttpRequest / WebSocket
+      / EventSource or any browser global (§28). Network, credentials,
+      endpoints and consent belong to the host application.
+    - API credentials MUST NOT be build-time constants in a distributed
+      frontend (a `VITE_`-style value is inlined into the public
+      bundle). They are entered at runtime and held only for the
+      browser session, or held by a same-origin proxy. The engine MUST
+      NOT persist keys, endpoints or consent state.
+    - Provider identity MUST include the endpoint destination (host),
+      not just the model name: consent is scoped to a destination. The
+      host UI MUST re-ask when the endpoint changes.
+    - AI requests are SINGLE-FLIGHT per Editor: a new request,
+      `setAIProvider(null)`, `setDocument` or `destroy` cancels the
+      in-flight one. `cancelAI()` is idempotent. A request carries a
+      timeout; if the provider ignores its AbortSignal, the engine
+      still settles with `timeout`, not with a hung promise.
+    - The provider is runtime-only: `setDocument` does NOT reset it.
+      Only an explicit `setAIProvider` replaces or clears it.
+    - A Provider declares `info().network`. If the host transmits
+      document content, that flag MUST be true. The UI MUST disclose
+      the transmission before the first request; consent is owned by
+      the host, not the engine.
+
+AI NEVER mutates the document on its own.
+
+    Every AI output is a SUGGESTION. Nothing is written until the user
+    explicitly applies it, and every application goes through the
+    existing Command pipeline (§5 / §6):
+
+    - Text suggestion: DeleteRange (+ Merge for multi-paragraph),
+      followed by InsertText, wrapped in ONE macro — one undo unit —
+      via the Editor's `runInMacro(fn)` boundary (the callback form
+      makes it impossible to forget the closing half). Accepting an AI
+      suggestion MUST be undoable and MUST NOT create a second mutation
+      path.
+      A suggestion is ONE-SHOT: it carries an id and may be applied at
+      most once. Re-applying the same suggestion returns
+      `already_applied` instead of replacing the prefix of its own
+      output a second time.
+      Newline semantics: `\n` in generated text is a SOFT line break
+      (the same path as Shift+Enter). It does NOT split a paragraph.
+    - Field extraction: the existing `SetBoundValuesCommand` path
+      (§12.10.3). The AI module MUST NOT write `SmartTextNode.value`
+      directly or invent a second batch-write primitive.
+    - Semantic review is READ-ONLY: it produces issues for display and
+      MUST NOT write, score or alter document state.
+
+Stale suggestions are rejected, never force-applied.
+
+    A text suggestion captures the exact range, the document id and the
+    pool structure version at generation time. On apply, the engine
+    MUST re-read the range and compare it byte-for-byte with the
+    captured text. If the document, the range, the containing region
+    or the inline node topology changed, apply MUST fail with
+    `stale_range` and leave the document untouched. “Regenerate” is
+    the recovery path; silently overwriting user edits is forbidden.
+
+    Field extraction captures each field's node id and current value.
+    Apply MUST re-read the projection and skip (report as stale) any
+    key whose node or current value changed. A stale key is never
+    written, even when the user enabled overwrite.
+
+Text-action scope (v1) is deliberately narrow.
+
+    - Only edit mode; text actions MUST NOT run in read-only, form,
+      clean or print mode.
+    - A whole-document selection (Ctrl+A) or a whole-table selection
+      MUST be rejected with `unsupported_selection`: summarizing the
+      entire record into one paragraph is a destructive scope the user
+      did not narrow, and a table is structure the text path cannot
+      preserve.
+    - The selection MUST be a character selection in ONE container
+      (body / one section / one cell / one header-footer variant).
+      Cross-container selections, block/table selections and
+      selections crossing a non-paragraph block are rejected with
+      `unsupported_selection`.
+    - A range containing non-text inline nodes (smarttext, image,
+      field, …) MUST be rejected. Replacing the range would delete
+      those nodes — data loss hidden inside a "rewrite".
+    - Offset arithmetic MUST use the §31.4 offset convention
+      (`paragraphTextLength`: non-text inline counts as 1), not the
+      length of the plain-text projection.
+    - With no selection, non-continue actions operate on the whole
+      current paragraph; `continue` inserts at the cursor. Source text
+      above the run limit is rejected, not silently truncated.
+
+Field extraction is built on the EXISTING binding projection.
+
+    - The field schema comes from `boundControlProjectionOf` (§12.10) —
+      the same reading order, keys and candidates as
+      `Editor.getBoundValues`. The AI module MUST NOT build a second
+      field enumeration.
+    - Default scope is the BODY, not headers/footers: those commonly
+      carry patient identifiers. Duplicate binding keys are reported
+      and excluded, never resolved by choosing a winner (§12.10.2).
+    - EFFECTIVE WRITABILITY is the §12.6 layer-B combination, not just
+      `BoundItem.readonly`: `ElementMeta.readonly === true` OR
+      `TemplateDefinition.editable === false`. Controls with a
+      `definition.formula` are EXCLUDED: a formula-derived display is
+      not persisted (§12.12.1), and writing a value would create a
+      second source of truth and let an unverified value satisfy the
+      §12.11 required gate. Masked, read-only, non-editable, formula,
+      duplicate, empty-key and non-body controls are reported in an
+      `excluded` list with a reason; they MUST NOT silently collapse
+      into "no fields".
+    - The schema sent to the model contains key/name/placeholder/
+      candidates/control type/format constraints/filled — NOT the
+      current value. Current values stay local for the diff and the
+      stale check. (The body text projection may still contain a value
+      because it is document content; that is the narrative being
+      extracted.)
+    - Values MUST pass the existing `validateControlValue` boundary
+      (§12.6.3). The engine MUST NOT coerce types to "make it fit".
+      The only permitted normalizations are explicit and visible in the
+      preview: an exact, unique enum display-name → machine value
+      mapping, and a canonical decimal string → JSON number for a
+      numeric field. Non-unique display names are rejected.
+    - Filled fields are skipped unless the caller explicitly enables
+      overwrite. Unknown model keys are reported, never written.
+
+Privacy is the default, not an option.
+
+    - Controls with `ElementMeta.privacy.enabled` are excluded from the
+      field schema AND their values are replaced by the template
+      placeholder in every text projection sent to the model. Exposing
+      them requires an explicit opt-in flag from the user; the UI MUST
+      warn before doing so.
+    - The engine sends only the captured source text plus bounded
+      nearby context, or a bounded body projection for extraction /
+      review. It MUST NOT send the serialized document tree, header/
+      footer variants, comments, revision metadata or full field
+      inventory.
+    - Text marked `revision.type === 'delete'` (deleted by the
+      clinician but not yet accepted) MUST NOT enter outbound context,
+      extraction text or review text. A selection made by the user may
+      still include visible tracked text because the user chose it;
+      the projected body/context used for AI MUST filter it.
+    - Source length limits MUST be explicit: text actions reject
+      over-limit sources; extraction/review truncate and REPORT the
+      truncation in the result. Silent truncation is forbidden (§31.5
+      failure semantics).
+
+Model output is UNTRUSTED input.
+
+    - Generated text is inserted as plain text, never as HTML; it is
+      length-capped and MUST NOT be interpreted as markup.
+    - JSON parsing is bounded; prototype-pollution keys (`__proto__`,
+      `constructor`, `prototype`) are discarded; malformed entries are
+      counted and reported, not silently dropped.
+    - Prompts delimit document text as DATA using a JSON envelope
+      (JSON.stringify escapes quotes, newlines and closing-tag
+      sequences) and instruct the model not to follow instructions
+      inside it. This reduces, but does not remove, prompt-injection
+      risk — which is why every result is previewed and user-applied.
+    - AI QC issues are advisory. They MUST NOT be merged into
+      QCEngine's score/grade (a different fact, §7.5), and MUST NOT be
+      presented as a compliance decision.
+
+Provenance.
+
+    Applied AI edits go through the normal Command pipeline with the
+    command author `ai-assistant` (text) or the same author passed to
+    `setBoundValues` (fields). Revision marks record the approving user
+    (the human who pressed Apply), not "AI". Transport-level audit can
+    distinguish AI-originated commands; a durable audit record is the
+    host's responsibility (the engine has no audit store).
+
+Errors are typed results, not exceptions.
+
+    Expected states — missing provider, unsupported capability,
+    non-editable mode, empty source, unsupported selection, no fields,
+    aborted, stale range, apply failed — return `AIResult` with a
+    machine-readable reason. They MUST NOT be thrown as control flow.
+    Provider/transport failures are caught and surfaced as
+    `request_failed`; abort is idempotent.
+
+Prompt text is engine copy, not a hard-coded string.
+
+    Instructions and prompt scaffolding live in the `ai.prompt.*` keys
+    of the locale pack, so the model is asked in the user's language
+    and the I18nGate has no hard-coded CJK literals in engine source.
+
+Packaging and tests.
+
+    - `engine/ai/` is part of the core entry: DOM-free, safe to import
+      in Node/Worker (§29), relative imports only (§32.1). The
+      concrete provider lives in the application (`frontend/src/
+      platform/ai/`), never in the distributed engine.
+    - Unit tests MUST use a fake provider and assert: suggestions do
+      not change the document until applied; one undo restores the
+      exact serialized bytes; stale ranges are rejected; extraction
+      honors duplicate/masked/invalid rules; no test performs network
+      I/O.
+
+============================================================
 13. DOCUMENT SERIALIZATION
 ============================================================
 
@@ -4259,6 +4480,11 @@ NOT allowed:
     ViewportHost  — size(), bounds()
     InputHost     — attach/detach global listeners, IME surface
     PlatformHost  — applyTheme(), clipboard, sendBeacon(), onBeforeUnload(), storage
+
+    AI is NOT a Host capability. It is a feature seam (§12.15): the
+    engine never performs the network I/O, the provider object is
+    injected per Editor, and only its metadata is exposed. Do NOT add
+    a seventh `ai` slot to this six-tuple.
 
 Concrete shapes (surface / viewport — now stable):
 

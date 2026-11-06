@@ -25,6 +25,7 @@ import {
   Editor,
   createDefaultRuntimeState,
   locale,
+  type AIProvider,
   type DictionaryProvider,
   type DocumentTree,
   type EditorHost,
@@ -90,6 +91,11 @@ export interface EditorProviderProps {
    */
   dictionaries?: DictionaryProvider | null
   /**
+   * AI Provider (契约 §12.15)。引擎只定义接口; 宿主在应用层实现并注入。
+   * 不传 = 不接管 (由调用方自行 setAIProvider); 传 null = 显式关闭。
+   */
+  aiProvider?: AIProvider | null
+  /**
    * 挂载完成后是否自动 focus。缺省 true (编辑器常见行为)。
    * 同一页面上有多个编辑器时, 调用方通常只让其中一个取焦点。
    */
@@ -97,7 +103,7 @@ export interface EditorProviderProps {
 }
 
 export function EditorProvider({
-  children, containerRef, document, host, themePreset, dictionaries, autoFocus = true,
+  children, containerRef, document, host, themePreset, dictionaries, aiProvider, autoFocus = true,
 }: EditorProviderProps) {
   const editorRef = useRef<Editor | null>(null)
   const [ready, setReady] = useState(false)
@@ -124,6 +130,7 @@ export function EditorProvider({
     // 前注入; setDocument 换文档不会重置它 (Editor.setDocument 仅在显式传入
     // 时才替换 provider)。
     if (dictionaries !== undefined) editor.setDictionaries(dictionaries)
+    if (aiProvider !== undefined) editor.setAIProvider(aiProvider)
     editorRef.current = editor
     setStore(editor.getStore())
     setReady(true)
@@ -139,6 +146,14 @@ export function EditorProvider({
       editorRef.current.setDocument(document)
     }
   }, [document])
+
+  // ---- AI Provider 同步 ----
+  // Provider 是 runtime-only 注入 (与字典同字段语义): 换文档不重置, 只有显式
+  // 变更才替换/关闭。创建 Editor 的 effect 已做首次注入, 这里只处理后续变更。
+  useEffect(() => {
+    if (aiProvider === undefined) return
+    editorRef.current?.setAIProvider(aiProvider)
+  }, [aiProvider])
 
   // ---- 画布主题同步 ----
   // themePreset 是受控 prop: 应用订阅自己的 UI store 后传入。这里只负责把它

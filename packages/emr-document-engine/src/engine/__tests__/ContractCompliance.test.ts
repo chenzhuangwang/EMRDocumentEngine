@@ -104,6 +104,11 @@ const FORBIDDEN_GLOBALS: Array<{ name: string; re: RegExp }> = [
   { name: 'FontFace', re: /\bFontFace\b/g },
   { name: 'FontFaceSet', re: /\bFontFaceSet\b/g },
   { name: 'IndexedDB type', re: /\bIDB(Database|Request|Transaction|ObjectStore|Index)\b/g },
+  // 网络只能经宿主注入的 Provider 进入引擎 (契约 §12.15 / §28)
+  { name: 'fetch', re: /(^|[^.\w])fetch\s*\(/g },
+  { name: 'XMLHttpRequest', re: /\bXMLHttpRequest\b/g },
+  { name: 'WebSocket', re: /\bWebSocket\b/g },
+  { name: 'EventSource', re: /\bEventSource\b/g },
 ]
 
 describe('契约不变量可执行验证 (ContractCompliance)', () => {

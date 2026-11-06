@@ -19,6 +19,7 @@ import type { OutlineItem, SectionOutlineAction } from '@/components/sidebar/Out
 import type { CommentThread } from '@emrde/document-engine'
 import type { EditorMode, ScoreResult, LocaleMessages } from '@emrde/document-engine'
 import type { ToolbarAction } from '@emrde/document-engine'
+import type { AIAction } from '@emrde/document-engine'
 import type { QCIssue, QCResult, RevisionListEntry } from '@emrde/document-engine'
 import { useTranslation } from '@/i18n/useTranslation'
 
@@ -36,6 +37,8 @@ interface EditorLayoutProps {
   onWatermark?: () => void
   /** 插件注册的工具栏动作 (契约 §12) */
   pluginActions?: ToolbarAction[]
+  /** AI 助手动作 (契约 §12.15) */
+  onAI?: (action: AIAction) => void
   wordCount?: number
   pageIndex?: number
   pageCount?: number
@@ -113,6 +116,7 @@ export function EditorLayout({
   onPageSetup,
   onWatermark,
   pluginActions,
+  onAI,
   wordCount = 0,
   pageIndex = 1,
   pageCount = 1,
@@ -183,6 +187,7 @@ export function EditorLayout({
         onPageSetup={onPageSetup}
         onWatermark={onWatermark}
         pluginActions={pluginActions}
+        onAI={onAI}
       />
       )}
 

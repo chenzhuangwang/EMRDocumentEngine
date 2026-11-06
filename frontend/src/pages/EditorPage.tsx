@@ -39,6 +39,8 @@ import { CompletenessDialog } from '@/components/dialogs/CompletenessDialog'
 import { DocumentPropertiesDialog } from '@/components/dialogs/DocumentPropertiesDialog'
 import { ControlInputDialog } from '@/components/dialogs/ControlInputDialog'
 import { ControlChoiceDialog } from '@/components/dialogs/ControlChoiceDialog'
+import { AIAssistantDialog } from '@/components/dialogs/AIAssistantDialog'
+import type { AIAction } from '@emrde/document-engine'
 import { initialConfigForCreate, controlFamilyOf } from '@/components/dialogs/controlConfigShared'
 import type { ControlConfigData, ReferenceKey } from '@/components/dialogs/controlConfigShared'
 import { templateApi } from '@/services/api'
@@ -295,6 +297,11 @@ function EditorPageInner({
   const [exportOpen, setExportOpen] = useState(false)
   const [findReplaceOpen, setFindReplaceOpen] = useState(false)
   const [printOpen, setPrintOpen] = useState(false)
+  // AI 助手 (契约 §12.15) —— 工具栏只发动作, 状态留在页面
+  const [aiDialog, setAIDialog] = useState<{ open: boolean; action: AIAction }>({
+    open: false,
+    action: 'polish',
+  })
 
   const [pageSetupOpen, setPageSetupOpen] = useState(false)
   /** 质控结果 (契约 §12.2) — 只读派生, null = 尚未检查 */
@@ -1387,6 +1394,7 @@ function EditorPageInner({
         }
       }}
       onExportClick={() => setExportOpen(true)}
+      onAI={(action) => setAIDialog({ open: true, action })}
       onPrint={() => setPrintOpen(true)}
       pluginActions={editorRef.current?.getPluginToolbarActions()}
       onPageSetup={() => setPageSetupOpen(true)}
@@ -1535,6 +1543,11 @@ function EditorPageInner({
         onChange={handleDocFile}
       />
       <ExportDialog open={exportOpen} onOpenChange={setExportOpen} onExport={handleExport} />
+      <AIAssistantDialog
+        open={aiDialog.open}
+        initialAction={aiDialog.action}
+        onClose={() => setAIDialog((s) => ({ ...s, open: false }))}
+      />
       <FindReplaceDialog
         open={findReplaceOpen}
         onClose={() => setFindReplaceOpen(false)}

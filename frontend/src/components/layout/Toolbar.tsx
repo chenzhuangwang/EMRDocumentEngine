@@ -21,8 +21,9 @@ import {
   Rows3, Rows, Columns3, Columns,
   ArrowUpToLine, ArrowLeftToLine,
   Droplets, Puzzle, Scissors, ListTree,
+  Sparkles, Wand2, PenLine, Expand, Shrink, ArrowRight, ListChecks, ShieldCheck,
 } from 'lucide-react'
-import type { ToolbarAction } from '@emrde/document-engine'
+import type { ToolbarAction, AIAction } from '@emrde/document-engine'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { cn } from '@/lib/utils'
 import { useEditorStoreSnapshot } from '@/components/editor/EditorProvider'
@@ -40,6 +41,8 @@ interface ToolbarProps {
   onWatermark?: () => void
   /** 插件注册的工具栏动作 (契约 §12) */
   pluginActions?: ToolbarAction[]
+  /** AI 助手动作 (契约 §12.15) */
+  onAI?: (action: AIAction) => void
 }
 
 // ---- 常量 ----
@@ -113,7 +116,7 @@ const FIELD_ITEMS: { type: string; labelKey: keyof LocaleMessages; icon: React.R
 ]
 
 // ================================================================
-export function Toolbar({ onFormat, onInsert, onPrint, onExportClick, onPageSetup, onWatermark, pluginActions }: ToolbarProps) {
+export function Toolbar({ onFormat, onInsert, onPrint, onExportClick, onPageSetup, onWatermark, pluginActions, onAI }: ToolbarProps) {
   const { t } = useTranslation()
   const paraStyle = useEditorStoreSnapshot((s) => s.paragraphStyle)
   const textStyle = useEditorStoreSnapshot((s) => s.textStyle)
@@ -322,6 +325,11 @@ export function Toolbar({ onFormat, onInsert, onPrint, onExportClick, onPageSetu
           ))}
         </ToolbarGroup>
       )}
+
+      {/* 组9.5：AI 助手 (契约 §12.15) */}
+      <ToolbarGroup>
+        <AIDropdown onAction={onAI} />
+      </ToolbarGroup>
 
       {/* 组10：文件操作 */}
       <ToolbarGroup>
@@ -666,6 +674,79 @@ function ExportDropdown({ onExportClick }: { onExportClick?: () => void }) {
             <FileText size={14} />
             <span>{t('toolbar.exportDocument')}</span>
           </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
+// ---- AI 助手下拉 (契约 §12.15) ----
+
+const AI_MENU_ITEMS: readonly {
+  action: AIAction
+  labelKey: keyof LocaleMessages
+  icon: React.ReactNode
+}[] = [
+  { action: 'polish', labelKey: 'ai.action.polish', icon: <Wand2 size={14} /> },
+  { action: 'rewrite', labelKey: 'ai.action.rewrite', icon: <PenLine size={14} /> },
+  { action: 'expand', labelKey: 'ai.action.expand', icon: <Expand size={14} /> },
+  { action: 'shorten', labelKey: 'ai.action.shorten', icon: <Shrink size={14} /> },
+  { action: 'continue', labelKey: 'ai.action.continue', icon: <ArrowRight size={14} /> },
+  { action: 'summarize', labelKey: 'ai.action.summarize', icon: <AlignLeft size={14} /> },
+]
+
+const AI_MENU_EXTRA: readonly {
+  action: AIAction
+  labelKey: keyof LocaleMessages
+  icon: React.ReactNode
+}[] = [
+  { action: 'extract', labelKey: 'ai.action.extract', icon: <ListChecks size={14} /> },
+  { action: 'review', labelKey: 'ai.action.review', icon: <ShieldCheck size={14} /> },
+]
+
+function AIDropdown({ onAction }: { onAction?: (action: AIAction) => void }) {
+  const { t } = useTranslation()
+  return (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button
+          className="flex items-center gap-1 px-2 py-1 text-sm text-chrome-ink-secondary
+                     hover:bg-chrome-muted rounded-md h-8 data-[state=open]:bg-chrome-muted"
+          title={t('ai.title')}
+        >
+          <Sparkles size={14} />
+          <span className="hidden xl:inline">{t('ai.title')}</span>
+          <ChevronDown size={12} />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="min-w-[160px] bg-chrome rounded-md shadow-lg border border-line py-1 z-50"
+          sideOffset={4} align="end"
+        >
+          {AI_MENU_ITEMS.map((item) => (
+            <DropdownMenu.Item
+              key={item.action}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-chrome-ink-body outline-none cursor-default
+                         data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
+              onClick={() => onAction?.(item.action)}
+            >
+              {item.icon}
+              <span>{t(item.labelKey)}</span>
+            </DropdownMenu.Item>
+          ))}
+          <DropdownMenu.Separator className="h-px bg-line-subtle my-1" />
+          {AI_MENU_EXTRA.map((item) => (
+            <DropdownMenu.Item
+              key={item.action}
+              className="flex items-center gap-2 px-3 py-2 text-sm text-chrome-ink-body outline-none cursor-default
+                         data-[highlighted]:bg-blue-50 data-[highlighted]:text-blue-700"
+              onClick={() => onAction?.(item.action)}
+            >
+              {item.icon}
+              <span>{t(item.labelKey)}</span>
+            </DropdownMenu.Item>
+          ))}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
     </DropdownMenu.Root>

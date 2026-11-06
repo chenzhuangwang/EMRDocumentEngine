@@ -55,6 +55,7 @@ No local setup required — just open it and try:
 - **Field codes**: 8 dynamic fields — page number, total pages, date, time, title, author, save date, print date
 - **Validation & scoring**: value validation and required-field checks for form elements; selected control values aggregate into a scale score via `numericValue`
 - **Quality control (QC)**: 8 built-in QC rules (title not empty / body not empty / no consecutive empty paragraphs / required control not empty / minimum character count / paragraph-count range / unnamed section / empty section), with scoring and A–D grading
+- **AI assistance**: polish / rewrite / expand / shorten / continue / summarize the selection or paragraph (streaming preview; applying is **one undoable edit**, and a suggestion is rejected if the document changed after generation); **smart fill** extracts narrative text into bound control values with per-field preview and validation, fills empty fields by default, and never sends masked fields; **semantic review** produces read-only, click-to-locate suggestions. The provider is OpenAI-compatible (`VITE_AI_ENDPOINT` / `VITE_AI_MODEL`); the API key is entered per browser session and is never baked into the bundle. The engine performs no network I/O and asks for consent before the first request
 
 ### Pagination & Rendering
 
@@ -93,6 +94,7 @@ No local setup required — just open it and try:
 
 ## Recent Updates (2026-10)
 
+- **AI assistance landed**: text polish / rewrite / expand / shorten / continue / summarize, smart fill and semantic review; suggestions are preview-only and never auto-apply, applying goes through commands as one undoable edit, and masked fields are not sent
 - **Word-aligned table interaction**: whole-table selection (two-stage Ctrl+A / hover handle / context menu), undoable block-level deletion of a table or the whole document, a caret at the end of every row, and Word semantics for Enter at the row end (insert a row, or create a paragraph after the last row) and at the start of the first cell (create a paragraph above the table)
 - **Comment balloons**: thread cards outside the right page edge (avatar / author / time / resolved state / reply input), leader lines straight from anchor to balloon, compact stacking based on measured heights
 - **Section-break pagination**: `breakType` next page / continuous / even page / odd page now paginate
